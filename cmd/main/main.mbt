@@ -50,6 +50,13 @@ fn main {
         println(
           "Key: \{key} (before column \{before.key_index + 1}, after column \{after.key_index + 1})",
         )
+        let difference = compare_tables(before, after)
+        for value in difference.added {
+          println("ADDED \{Json::string(value).stringify()}")
+        }
+        for value in difference.removed {
+          println("REMOVED \{Json::string(value).stringify()}")
+        }
       } catch {
         InputError(message) => {
           println("Error: \{message}")
