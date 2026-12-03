@@ -5,6 +5,13 @@ fn command() -> @argparse.Command {
     about="Preview changes before importing a new CSV file.",
     version="0.1.0-dev",
     arg_required_else_help=true,
+    options=[
+      @argparse.OptionArg(
+        "key",
+        about="Name of the column used to match records (default: id).",
+        default_values=["id"],
+      ),
+    ],
     positionals=[
       @argparse.PositionArg(
         "before",
@@ -27,18 +34,23 @@ fn main {
   match program.parse_outcome(argv=@env.args()[2:]) {
     Parsed(matches) => {
       guard matches.values
-        is { "before": [before_path], "after": [after_path], .. } else {
+        is { "before": [before_path], "after": [after_path], "key": [key], .. } else {
         println("Error: provide both a current CSV and a proposed CSV.")
         @env.exit(2)
       }
       try {
         let before = read_csv(before_path)
         let after = read_csv(after_path)
+        let before_key = key_column(before, before_path, key)
+        let after_key = key_column(after, after_path, key)
         println(
           "Before: \{before_path} (\{before.rows.length()} rows, \{before.headers.length()} columns)",
         )
         println(
           "After:  \{after_path} (\{after.rows.length()} rows, \{after.headers.length()} columns)",
+        )
+        println(
+          "Key: \{key} (before column \{before_key + 1}, after column \{after_key + 1})",
         )
       } catch {
         InputError(message) => {

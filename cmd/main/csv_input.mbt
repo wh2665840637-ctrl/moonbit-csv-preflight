@@ -4,6 +4,18 @@ priv suberror InputError {
 }
 
 ///|
+fn key_column(
+  table : @csv.CsvTable,
+  path : String,
+  key : String,
+) -> Int32 raise InputError {
+  match table.column_index(key) {
+    Some(index) => index
+    None => raise InputError("'\{path}' is missing key column '\{key}'")
+  }
+}
+
+///|
 fn read_csv(path : String) -> @csv.CsvTable raise InputError {
   let contents = @fs.read_file_to_string(path) catch {
     IOError(message) => raise InputError("cannot read '\{path}': \{message}")
