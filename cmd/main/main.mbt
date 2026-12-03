@@ -39,18 +39,16 @@ fn main {
         @env.exit(2)
       }
       try {
-        let before = read_csv(before_path)
-        let after = read_csv(after_path)
-        let before_key = key_column(before, before_path, key)
-        let after_key = key_column(after, after_path, key)
+        let before = index_by_key(read_csv(before_path), before_path, key)
+        let after = index_by_key(read_csv(after_path), after_path, key)
         println(
-          "Before: \{before_path} (\{before.rows.length()} rows, \{before.headers.length()} columns)",
+          "Before: \{before_path} (\{before.positions.length()} records, \{before.table.headers.length()} columns)",
         )
         println(
-          "After:  \{after_path} (\{after.rows.length()} rows, \{after.headers.length()} columns)",
+          "After:  \{after_path} (\{after.positions.length()} records, \{after.table.headers.length()} columns)",
         )
         println(
-          "Key: \{key} (before column \{before_key + 1}, after column \{after_key + 1})",
+          "Key: \{key} (before column \{before.key_index + 1}, after column \{after.key_index + 1})",
         )
       } catch {
         InputError(message) => {
