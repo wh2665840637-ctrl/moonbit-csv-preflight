@@ -41,6 +41,7 @@ fn main {
       try {
         let before = index_by_key(read_csv(before_path), before_path, key)
         let after = index_by_key(read_csv(after_path), after_path, key)
+        let difference = compare_tables(before, after)
         println(
           "Before: \{before_path} (\{before.positions.length()} records, \{before.table.headers.length()} columns)",
         )
@@ -50,12 +51,19 @@ fn main {
         println(
           "Key: \{key} (before column \{before.key_index + 1}, after column \{after.key_index + 1})",
         )
-        let difference = compare_tables(before, after)
         for value in difference.added {
           println("ADDED \{Json::string(value).stringify()}")
         }
         for value in difference.removed {
           println("REMOVED \{Json::string(value).stringify()}")
+        }
+        for row in difference.changed {
+          println("MODIFIED \{Json::string(row.key).stringify()}")
+          for change in row.changes {
+            println(
+              "  \{Json::string(change.column).stringify()}: \{Json::string(change.before).stringify()} -> \{Json::string(change.after).stringify()}",
+            )
+          }
         }
       } catch {
         InputError(message) => {
