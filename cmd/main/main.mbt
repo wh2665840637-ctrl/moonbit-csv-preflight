@@ -41,8 +41,9 @@ fn main {
     Parsed(matches) => {
       guard matches.values
         is { "before": [before_path], "after": [after_path], "key": [key], .. } else {
-        println("Error: provide both a current CSV and a proposed CSV.")
-        @env.exit(2)
+        return report_error(
+          "Error: provide both a current CSV and a proposed CSV.",
+        )
       }
       try {
         let before = index_by_key(read_csv(before_path), before_path, key)
@@ -54,19 +55,28 @@ fn main {
           println(
             "BLOCKED: --forbid-delete prevents removing \{difference.removed.length()} record(s).",
           )
-          @env.exit(3)
+          set_exit_status(3)
         }
       } catch {
-        InputError(message) => {
-          println("Error: \{message}")
-          @env.exit(2)
-        }
+        InputError(message) => report_error("Error: \{message}")
       }
     }
     Help(message) | Version(message) => println(message)
-    Failed(error) => {
-      println(error.to_string())
-      @env.exit(2)
-    }
+    Failed(error) => report_error(error.to_string())
   }
 }
+
+///|
+fn report_error(message : String) -> Unit {
+  print_stderr(message)
+  set_exit_status(2)
+}
+
+///|
+extern "js" fn print_stderr(message : String) -> Unit =
+  #| (message) => { console.error(message); }
+
+///|
+// Let Node flush redirected output before it exits with the requested status.
+extern "js" fn set_exit_status(status : Int32) -> Unit =
+  #| (status) => { process.exitCode = status; }

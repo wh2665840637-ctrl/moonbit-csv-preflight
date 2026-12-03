@@ -16,7 +16,11 @@ function run(...args) {
     timeout: 5000,
   });
   if (result.error) throw result.error;
-  return { status: result.status, output: result.stdout.replaceAll('\r\n', '\n') };
+  return {
+    status: result.status,
+    output: result.stdout.replaceAll('\r\n', '\n'),
+    error: result.stderr.replaceAll('\r\n', '\n'),
+  };
 }
 
 function withCsvPair(beforeText, afterText, check) {
@@ -78,12 +82,12 @@ test('reports actual source lines for empty keys and duplicates after multiline 
   withCsvPair('id,name\n1,Sample\n', 'id,name\n ,Missing\n', (before, after) => {
     const result = run(before, after);
     assert.equal(result.status, 2);
-    assert.match(result.output, /line 2 has an empty value/);
+    assert.match(result.error, /line 2 has an empty value/);
   });
   withCsvPair('id,name\n1,Sample\n', 'id,name\n1,"Line one\nLine two"\n1,Again\n', (before, after) => {
     const result = run(before, after);
     assert.equal(result.status, 2);
-    assert.match(result.output, /line 4 duplicates 'id' value "1" from line 2/);
+    assert.match(result.error, /line 4 duplicates 'id' value "1" from line 2/);
   });
 });
 
@@ -98,14 +102,14 @@ test('rejects malformed files, missing keys, and mismatched schemas', () => {
     withCsvPair('id,name\n1,Sample\n', newCsv, (before, after) => {
       const result = run(before, after);
       assert.equal(result.status, 2);
-      assert.match(result.output, message);
-      assert.doesNotMatch(result.output, /Summary:/);
+      assert.match(result.error, message);
+      assert.equal(result.output, '');
     });
   }
   withCsvPair('id,name\n1,Sample\n', 'id,name\n', (before, after) => {
     const result = run(`${before}.missing`, after);
     assert.equal(result.status, 2);
-    assert.match(result.output, /cannot read/);
+    assert.match(result.error, /cannot read/);
   });
 });
 
@@ -127,7 +131,19 @@ test('rejects invalid UTF-8 before comparing potentially corrupted values', () =
   withCsvPair('id,name\n1,Sample\n', invalid, (before, after) => {
     const result = run(before, after);
     assert.equal(result.status, 2);
-    assert.match(result.output, /invalid UTF-8/);
-    assert.doesNotMatch(result.output, /Summary:/);
+    assert.match(result.error, /invalid UTF-8/);
+    assert.equal(result.output, '');
+  });
+});
+
+test('preserves the entire redirected report when many deletions are blocked', () => {
+  const count = 10000;
+  const rows = Array.from({ length: count }, (_, index) => `item-${index},Sample`);
+  withCsvPair(`id,name\n${rows.join('\n')}\n`, 'id,name\n', (before, after) => {
+    const result = run('--forbid-delete', before, after);
+    assert.equal(result.status, 3);
+    assert.equal(result.error, '');
+    assert.equal(result.output.match(/^REMOVED /gm)?.length, count);
+    assert.match(result.output, /REMOVED "item-9999"\nBLOCKED:.*10000 record/);
   });
 });
