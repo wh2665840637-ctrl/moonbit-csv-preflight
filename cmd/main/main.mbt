@@ -5,6 +5,12 @@ fn command() -> @argparse.Command {
     about="Preview changes before importing a new CSV file.",
     version="0.1.0-dev",
     arg_required_else_help=true,
+    flags=[
+      @argparse.FlagArg(
+        "forbid-delete",
+        about="Exit with status 3 when records would be removed.",
+      ),
+    ],
     options=[
       @argparse.OptionArg(
         "key",
@@ -43,6 +49,13 @@ fn main {
         let after = index_by_key(read_csv(after_path), after_path, key)
         let difference = compare_tables(before, after)
         println(render_report(key, difference))
+        if matches.flags.get("forbid-delete").unwrap_or(false) &&
+          !difference.removed.is_empty() {
+          println(
+            "BLOCKED: --forbid-delete prevents removing \{difference.removed.length()} record(s).",
+          )
+          @env.exit(3)
+        }
       } catch {
         InputError(message) => {
           println("Error: \{message}")
