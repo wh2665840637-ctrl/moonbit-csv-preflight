@@ -3,13 +3,14 @@ fn command() -> @argparse.Command {
   @argparse.Command(
     "moonbit-csv-preflight",
     about="Preview changes before importing a new CSV file.",
-    version="0.1.0",
+    version="0.2.0",
     arg_required_else_help=true,
     flags=[
       @argparse.FlagArg(
         "forbid-delete",
         about="Exit with status 3 when records would be removed.",
       ),
+      @argparse.FlagArg("json", about="Write the result as one JSON document."),
     ],
     options=[
       @argparse.OptionArg(
@@ -49,12 +50,19 @@ fn main {
         let before = index_by_key(read_csv(before_path), before_path, key)
         let after = index_by_key(read_csv(after_path), after_path, key)
         let difference = compare_tables(before, after)
-        println(render_report(key, difference))
-        if matches.flags.get("forbid-delete").unwrap_or(false) &&
-          !difference.removed.is_empty() {
-          println(
-            "BLOCKED: --forbid-delete prevents removing \{difference.removed.length()} record(s).",
-          )
+        let blocked = matches.flags.get("forbid-delete").unwrap_or(false) &&
+          !difference.removed.is_empty()
+        if matches.flags.get("json").unwrap_or(false) {
+          println(render_json_report(key, difference, blocked))
+        } else {
+          println(render_report(key, difference))
+          if blocked {
+            println(
+              "BLOCKED: --forbid-delete prevents removing \{difference.removed.length()} record(s).",
+            )
+          }
+        }
+        if blocked {
           set_exit_status(3)
         }
       } catch {

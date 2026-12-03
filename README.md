@@ -24,7 +24,7 @@ moon run cmd/main -- --key sku examples/products-before.csv examples/products-af
 
 ### 商品价格更新
 
-第一条运行示例按 `sku` 比较商品目录。报告应显示新增 `003`，并显示 `001` 的价格由 `12.00` 改为 `13.00`。含逗号的商品名 `Folders, blue` 仍是一个字段。
+「运行」一节的商品示例按 `sku` 比较商品目录。报告应显示新增 `003`，并显示 `001` 的价格由 `12.00` 改为 `13.00`。含逗号的商品名 `Folders, blue` 仍是一个字段。
 
 ```text
 Key: "sku"
@@ -56,15 +56,35 @@ node _build/js/debug/build/cmd/main/main.js --forbid-delete examples/registratio
 $LASTEXITCODE
 ```
 
-## 测试
+## 供脚本读取的 JSON 报告
 
 ```powershell
+moon run cmd/main -- --json --key sku examples/products-before.csv examples/products-after.csv
+```
+
+`--json` 将一份 JSON 报告写到标准输出。其中 `summary` 给出增删改计数，`added` 和 `removed` 列出编号，`modified` 包含各字段变更前后的值。若删除规则拦截，`status` 为 `blocked`，`blocking_rule` 为 `forbid-delete`，报告仍完整输出。无效输入的诊断写到标准错误，退出码为 `2`。
+
+## 从公开仓库复现验收
+
+安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
+
+```powershell
+git clone https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+cd moonbit-csv-preflight
 moon check --target js --deny-warn
+moon test --target js
 moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-测试覆盖增删改、行列重排、带引号的字段、前导零、UTF-8、源文件行号、异常表头、参数校验及删除规则。
+MoonBit 单元测试直接验证行列对齐、前导零、重复编号的物理行号和表头不一致。命令行测试使用临时目录运行真正的可执行脚本，覆盖参数、编码、多行引号、JSON 报告、退出码及一万条删除记录的完整输出。
+
+## 实现说明
+
+1. [`csv_input.mbt`](cmd/main/csv_input.mbt) 读取原始字节，严格验证 UTF-8，再解析 CSV。这样编码错误会在对比前被发现。
+2. [`keyed_csv.mbt`](cmd/main/keyed_csv.mbt) 用指定列建立编号到记录位置的映射。空编号会被拒绝，重复编号会显示两条记录的起始行。编号按原始字符串比较，前导零保留。
+3. [`difference.mbt`](cmd/main/difference.mbt) 先按列名对齐两份表，再按编号查找增删改。这里把缺列和多列视为输入错误，避免把表结构变化误报为大量字段修改。
+4. [`report.mbt`](cmd/main/report.mbt) 把同一份比对结果输出为文本或 JSON。[`main.mbt`](cmd/main/main.mbt) 负责参数和退出状态。禁止删除规则只影响状态码和报告，程序始终只读取输入文件，具体导入由使用者决定。
 
 ## 依赖与许可证
 

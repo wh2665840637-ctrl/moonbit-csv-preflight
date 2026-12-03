@@ -46,6 +46,7 @@ test('the entry point handles help, version, and missing arguments', () => {
   assert.equal(help.status, 0);
   assert.match(help.output, /--key/);
   assert.match(help.output, /--forbid-delete/);
+  assert.match(help.output, /--json/);
   const version = run('--version');
   assert.equal(version.status, 0);
   assert.match(version.output, /^\d+\.\d+\.\d+/);
@@ -145,5 +146,33 @@ test('preserves the entire redirected report when many deletions are blocked', (
     assert.equal(result.error, '');
     assert.equal(result.output.match(/^REMOVED /gm)?.length, count);
     assert.match(result.output, /REMOVED "item-9999"\nBLOCKED:.*10000 record/);
+  });
+});
+
+test('JSON output preserves multiline values and reports policy failure separately', () => {
+  const before = 'id,name\n1,"First\nline"\n2,Remove Me\n';
+  const after = 'id,name\n1,"First\nline with ""quotes"""\n3,New\n';
+  withCsvPair(before, after, (oldPath, newPath) => {
+    const result = run('--json', '--forbid-delete', oldPath, newPath);
+    assert.equal(result.status, 3);
+    assert.equal(result.error, '');
+    assert.deepEqual(JSON.parse(result.output), {
+      key: 'id',
+      status: 'blocked',
+      blocking_rule: 'forbid-delete',
+      summary: { added: 1, removed: 1, modified: 1 },
+      added: ['3'],
+      removed: ['2'],
+      modified: [{
+        key: '1',
+        changes: [{ column: 'name', before: 'First\nline', after: 'First\nline with "quotes"' }],
+      }],
+    });
+
+    const allowed = run('--json', oldPath, newPath);
+    assert.equal(allowed.status, 0);
+    const report = JSON.parse(allowed.output);
+    assert.equal(report.status, 'ok');
+    assert.equal(report.blocking_rule, null);
   });
 });

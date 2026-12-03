@@ -21,3 +21,50 @@ fn render_report(key : String, difference : TableDifference) -> String {
   }
   lines.join("\n")
 }
+
+///|
+fn render_json_report(
+  key : String,
+  difference : TableDifference,
+  blocked : Bool,
+) -> String {
+  let summary = Json::object(
+    Map([
+      ("added", Json::number(difference.added.length().to_double())),
+      ("removed", Json::number(difference.removed.length().to_double())),
+      ("modified", Json::number(difference.changed.length().to_double())),
+    ]),
+  )
+  let modified = difference.changed.map(row => {
+    let changes = row.changes.map(change => {
+      Json::object(
+        Map([
+          ("column", Json::string(change.column)),
+          ("before", Json::string(change.before)),
+          ("after", Json::string(change.after)),
+        ]),
+      )
+    })
+    Json::object(
+      Map([("key", Json::string(row.key)), ("changes", Json::array(changes))]),
+    )
+  })
+  Json::object(
+    Map([
+      ("key", Json::string(key)),
+      ("status", Json::string(if blocked { "blocked" } else { "ok" })),
+      (
+        "blocking_rule",
+        if blocked {
+          Json::string("forbid-delete")
+        } else {
+          Json::null()
+        },
+      ),
+      ("summary", summary),
+      ("added", Json::array(difference.added.map(Json::string))),
+      ("removed", Json::array(difference.removed.map(Json::string))),
+      ("modified", Json::array(modified)),
+    ]),
+  ).stringify()
+}
