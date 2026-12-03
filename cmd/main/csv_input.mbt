@@ -17,8 +17,14 @@ fn key_column(
 
 ///|
 fn read_csv(path : String) -> @csv.CsvTable raise InputError {
-  let contents = @fs.read_file_to_string(path) catch {
+  let bytes = @fs.read_file_to_bytes(path) catch {
     IOError(message) => raise InputError("cannot read '\{path}': \{message}")
+  }
+  let contents = @utf8.decode(bytes[:]) catch {
+    _ =>
+      raise InputError(
+        "invalid UTF-8 in '\{path}': export the file as UTF-8 CSV",
+      )
   }
   match @csv.parse_csv(contents) {
     Ok(table) => table

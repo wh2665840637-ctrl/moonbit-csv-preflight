@@ -121,3 +121,13 @@ test('returns status 3 for a disallowed deletion and still reports it', () => {
     assert.equal(run('--forbid-delete', after, before).status, 0);
   });
 });
+
+test('rejects invalid UTF-8 before comparing potentially corrupted values', () => {
+  const invalid = Buffer.concat([Buffer.from('id,name\n1,'), Buffer.from([0xff])]);
+  withCsvPair('id,name\n1,Sample\n', invalid, (before, after) => {
+    const result = run(before, after);
+    assert.equal(result.status, 2);
+    assert.match(result.output, /invalid UTF-8/);
+    assert.doesNotMatch(result.output, /Summary:/);
+  });
+});
