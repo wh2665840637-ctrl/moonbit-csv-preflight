@@ -1,6 +1,8 @@
 import {
+  "2515050242/wayfarer" @csv,
   "moonbitlang/core/argparse",
   "moonbitlang/core/env",
+  "moonbitlang/x/fs",
 }
 
 pkgtype(kind: "executable")

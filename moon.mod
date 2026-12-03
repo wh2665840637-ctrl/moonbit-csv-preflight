@@ -9,3 +9,8 @@ readme = "README.md"
 repository = "https://github.com/wh2665840637-ctrl/moonbit-csv-preflight"
 
 description = "Preview changes before importing a new CSV file."
+
+import {
+  "2515050242/wayfarer@0.1.0",
+  "moonbitlang/x@0.5.6",
+}

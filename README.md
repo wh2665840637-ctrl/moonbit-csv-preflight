@@ -4,7 +4,7 @@
 
 ## 当前进度
 
-命令行入口已支持 `--help` 和 `--version`。接下来实现 CSV 读取和按编号比较。
+命令行入口已支持读取两份 UTF-8 CSV，解析表头和数据，显示各文件的行数和列数。CSV 格式错误会显示文件名和错误位置。接下来将实现按编号比较。
 
 ## 本地运行
 
@@ -13,4 +13,9 @@
 ```powershell
 moon run cmd/main -- --help
 moon run cmd/main -- --version
+moon run cmd/main -- examples/products-before.csv examples/products-after.csv
 ```
+
+示例中，旧表有 2 行数据，新表有 3 行，两份表各有 3 列。`Folders, blue` 是带逗号的单个字段。
+
+CSV 解析使用 [Wayfarer 的 `parse_csv`](https://mooncakes.io/docs/2515050242/wayfarer@0.1.0)，读取文件使用 [`moonbitlang/x/fs`](https://www.moonbitlang.cn/blog/io-support/)。
