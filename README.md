@@ -1,10 +1,56 @@
 # CSV 导入变更预检工具
 
-用 MoonBit 写的本地命令行工具。导入新版 CSV 前，根据编号对齐当前表和待导入表，列出新增、删除、修改及字段的前后值。可以开启禁止删除规则，用于审核全量覆盖导入。
+用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-## 运行
+## 三方补丁导入
 
-安装 [MoonBit 工具链](https://www.moonbitlang.cn/download/) 和 Node.js。在仓库根目录运行以下命令。项目使用 MoonBit 的 JavaScript 后端，已在 Windows 上用 MoonBit `0.1.20261126` 和 Node.js `24.22.3` 验证。
+准备三份 UTF-8 CSV。基线是提交者开始编辑前的完整导出，当前表是预检时重新导出的同结构数据，补丁只需包含编号列和要提交的字段。安装 [MoonBit 工具链](https://www.moonbitlang.cn/download/) 和 Node.js 后，在仓库根目录运行以下示例。
+
+```powershell
+moon build --target js --debug
+node _build/js/debug/build/cmd/main/main.js --base examples/patch/products-base.csv --key sku examples/patch/products-current.csv examples/patch/products-update.csv
+```
+
+工具根据编号和列名对应单元格。无论数据行和表头顺序如何，输出沿用当前表的列名和行列顺序，保留当前表中新加入的记录。
+
+| 单元格状态 | 处理 |
+| --- | --- |
+| 补丁省略整列，或值与基线相同 | 保留当前值，包括其他人的更新。 |
+| 补丁改变值，当前值仍等于基线 | 写入补丁值。字段显式留空且基线非空时，清空该字段。 |
+| 补丁改变值，当前值已经等于补丁值 | 视为已应用。重复执行同一补丁可得到同一份 CSV。 |
+| 补丁改变值，当前值与基线、补丁均不同 | 记录字段冲突，拦截整批。 |
+| 补丁编号不在基线或当前表 | 记录缺失编号，拦截整批。 |
+
+### 三组可复现的补丁示例
+
+1. **商品目录。** 上述命令会把商品 `001` 的价格从 `12.00` 改为 `13.00` 并清空备注，同时保留当前库存 `27` 和新加入的商品 `003`。退出码为 `0`。
+2. **报名名单。** 两个人各自把 `R002` 的组别从基线 `B` 改为 `D` 和 `C`。工具报告补丁第 3 行的三个值，拦截整批，包括本可更新的 `R001`。退出码为 `3`。
+3. **库存。** `WH-01` 的库存已经更新为补丁中的 `9`，计入已应用。当前表已无 `WH-02`，而 `WH-99` 从未出现在基线，两项都进入冲突报告。退出码为 `3`。
+
+```powershell
+node _build/js/debug/build/cmd/main/main.js --json --base examples/patch/roster-base.csv examples/patch/roster-current.csv examples/patch/roster-update.csv
+node _build/js/debug/build/cmd/main/main.js --json --base examples/patch/inventory-base.csv examples/patch/inventory-current.csv examples/patch/inventory-update.csv
+```
+
+名单示例的输出如下。
+
+```json
+{"applied_cells":0,"already_applied_cells":0,"conflicts":[{"code":"concurrent_edit","key":"R002","patch_line":3,"column":"group","base":"B","current":"D","proposed":"C"}],"csv":null}
+```
+
+- 默认将成功合并的 CSV 写到标准输出，遇到冲突时将含物理行号的诊断写到标准错误。加 `--json` 后，标准输出为 JSON。被拦截时 `csv` 为 `null` 且 `applied_cells` 为 `0`，`already_applied_cells` 仍报告已经一致的字段数。
+- 基线与当前表需要相同的列名集合，补丁只能更新三份文件中可对应的单条编号记录。表头和编号须唯一且非空。当前表在导出后如果又被修改，重新导出并运行预检。合并在本地内存完成，由使用者按退出码决定是否导入。若保存输出，请使用新文件。
+- 输出的 CSV 使用双引号和 LF。Wayfarer 将引号字段中的换行统一为 LF。提交给 MoonRow 比较的行列子集受其默认限制约束，每份子集最多 50,000 行数据、100 列，每字段最多 262,144 个 UTF-16 单元。
+
+### 与 MoonRow 的关系
+
+[MoonRow 0.1.0](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 提供两份快照的按键对比，包含行列重排、组合主键、编号诊断以及增删改和 JSON 报告。新版通过依赖调用 `compare_csv`，比较基线和补丁中同一组行列，取得提交者实际修改的字段。
+
+新增的 MoonBit 实现在 [`patch.mbt`](cmd/main/patch.mbt)，负责选择要对比的行列、识别当前数据中的并发冲突、按整批全有或全无规则输出新 CSV。旧版的两份快照命令保留为兼容用法。功能实现见 [三方合并提交](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/commit/0724dfdae2103041d96181494dab6fff2f08f333)，三组输入和预期输出由 [命令行测试](tests/cli.test.cjs) 校验。
+
+## 两份快照对比
+
+项目使用 MoonBit 的 JavaScript 后端，已在 Windows 上用 MoonBit `0.1.20261126` 和 Node.js `24.22.3` 验证。在仓库根目录运行以下命令。
 
 ```powershell
 moon run cmd/main -- --help
@@ -16,15 +62,15 @@ moon run cmd/main -- --key sku examples/products-before.csv examples/products-af
 
 | 退出码 | 含义 |
 | --- | --- |
-| `0` | 报告已生成并且通过所选规则。显示帮助或版本时也返回 `0`。 |
+| `0` | 比较或合并成功。显示帮助或版本时也返回 `0`。 |
 | `2` | 命令参数、文件、编码、CSV 格式、表头或编号有误。 |
-| `3` | 使用了 `--forbid-delete` 且发现删除项，已生成报告供检查。 |
+| `3` | 三方导入发生冲突，或快照对比开启 `--forbid-delete` 后发现删除项。 |
 
-## 三组可复现的演示
+### 快照对比演示
 
 ### 商品价格更新
 
-「运行」一节的商品示例按 `sku` 比较商品目录。报告应显示新增 `003`，并显示 `001` 的价格由 `12.00` 改为 `13.00`。含逗号的商品名 `Folders, blue` 仍是一个字段。
+上一节的商品命令按 `sku` 比较商品目录。报告应显示新增 `003`，并显示 `001` 的价格由 `12.00` 改为 `13.00`。含逗号的商品名 `Folders, blue` 仍是一个字段。
 
 ```text
 Key: "sku"
@@ -56,7 +102,7 @@ node _build/js/debug/build/cmd/main/main.js --forbid-delete examples/registratio
 $LASTEXITCODE
 ```
 
-## 供脚本读取的 JSON 报告
+### 供脚本读取的快照对比 JSON 报告
 
 ```powershell
 moon run cmd/main -- --json --key sku examples/products-before.csv examples/products-after.csv
@@ -77,7 +123,7 @@ moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-MoonBit 单元测试直接验证行列对齐、前导零、重复编号的物理行号和表头不一致。命令行测试使用临时目录运行真正的可执行脚本，覆盖参数、编码、多行引号、JSON 报告、退出码及一万条删除记录的完整输出。
+4 项 MoonBit 单元测试直接验证快照比较。15 项命令行测试运行构建后的脚本，覆盖三组补丁示例、冲突时零输出、重复应用、数字前导零、多行引号、非法编码和大量删除时的完整报告。
 
 ## 实现说明
 
@@ -88,4 +134,4 @@ MoonBit 单元测试直接验证行列对齐、前导零、重复编号的物理
 
 ## 依赖与许可证
 
-此仓库包含编号匹配、字段差异、报告和删除规则的 MoonBit 实现，开发和测试使用了 Codex 辅助。CSV 解析复用 [Wayfarer 0.1.0](https://github.com/2515050242/wayfarer)，文件读取使用 [moonbitlang/x 0.5.6](https://github.com/moonbitlang/x)。两项依赖采用 Apache-2.0。本仓库代码采用 [MIT 许可证](LICENSE)。
+本仓库代码采用 [MIT 许可证](LICENSE)，开发、测试和仓库说明使用了 Codex 辅助。CSV 解析使用 [Wayfarer 0.1.0](https://github.com/2515050242/wayfarer)，文件读取使用 [moonbitlang/x 0.5.6](https://github.com/moonbitlang/x)，补丁意图识别使用 [MoonRow 0.1.0](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0)。三项依赖均采用 Apache-2.0。
