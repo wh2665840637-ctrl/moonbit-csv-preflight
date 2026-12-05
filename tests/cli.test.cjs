@@ -176,3 +176,111 @@ test('JSON output preserves multiline values and reports policy failure separate
     assert.equal(report.blocking_rule, null);
   });
 });
+
+function patchExample(name, ...options) {
+  const prefix = `examples/patch/${name}`;
+  return run('--base', `${prefix}-base.csv`, ...options,
+    `${prefix}-current.csv`, `${prefix}-update.csv`);
+}
+
+test('merges edited columns and retains live order, stock, other rows, and empty cells', () => {
+  const result = patchExample('products', '--key', 'sku');
+  assert.deepEqual(result, {
+    status: 0,
+    error: '',
+    output: [
+      '"stock","sku","note","name","price"',
+      '"40","002","Keep","Notebook","4.00"',
+      '"27","001","","Folders, blue","13.00"',
+      '"16","003","New","Ruler","2.50"',
+      '',
+    ].join('\n'),
+  });
+  const jsonResult = patchExample('products', '--key', 'sku', '--json');
+  assert.equal(jsonResult.status, 0);
+  assert.deepEqual(JSON.parse(jsonResult.output), {
+    applied_cells: 2, already_applied_cells: 0, conflicts: [], csv: result.output,
+  });
+});
+
+test('one conflicting cell blocks the entire roster patch and reports all three values', () => {
+  const result = patchExample('roster', '--json');
+  assert.equal(result.status, 3);
+  assert.deepEqual(JSON.parse(result.output), {
+    applied_cells: 0, already_applied_cells: 0, csv: null,
+    conflicts: [{
+      code: 'concurrent_edit', key: 'R002', patch_line: 3,
+      column: 'group', base: 'B', current: 'D', proposed: 'C',
+    }],
+  });
+  const plain = patchExample('roster');
+  assert.equal(plain.status, 3);
+  assert.equal(plain.output, '');
+  assert.match(plain.error, /concurrent_edit/);
+});
+
+test('patches cannot recreate missing or unknown records and report already applied edits', () => {
+  const result = patchExample('inventory', '--json');
+  assert.equal(result.status, 3);
+  const report = JSON.parse(result.output);
+  assert.equal(report.csv, null);
+  assert.equal(report.already_applied_cells, 1);
+  assert.deepEqual(report.conflicts.map(({ code, key, patch_line }) => [code, key, patch_line]), [
+    ['key_missing_from_current', 'WH-02', 3],
+    ['key_not_in_base', 'WH-99', 4],
+  ]);
+});
+
+test('reapplying a successful patch preserves other edits and writes no new changes', () => {
+  const first = patchExample('products', '--key', 'sku');
+  assert.equal(first.status, 0);
+  withCsvPair(first.output, '', (merged) => {
+    const rerun = run('--base', 'examples/patch/products-base.csv', '--key', 'sku',
+      '--json', merged, 'examples/patch/products-update.csv');
+    assert.equal(rerun.status, 0);
+    assert.deepEqual(JSON.parse(rerun.output), {
+      applied_cells: 0, already_applied_cells: 2, conflicts: [], csv: first.output,
+    });
+  });
+});
+
+test('unchanged submitted values preserve live edits and normalize quoted newlines to LF', () => {
+  const base = 'id,note,clear\r\n1,"old\r\nline",x\r\n';
+  withCsvPair(base, 'id,note,clear\r\n1,"live\r\nline ""quotes""",x\r\n', (baseline, live) => {
+    withCsvPair('id,note,clear\r\n1,"old\r\nline",\r\n', '', (patch) => {
+      const result = run('--base', baseline, '--json', live, patch);
+      assert.equal(result.status, 0);
+      assert.equal(result.error, '');
+      const report = JSON.parse(result.output);
+      assert.equal(report.applied_cells, 1);
+      assert.equal(report.csv, '"id","note","clear"\n"1","live\nline ""quotes""",""\n');
+    });
+  });
+});
+
+test('rejects invalid patch schemas and incompatible switches without producing CSV', () => {
+  const base = 'id,value\n1,old\n';
+  withCsvPair(base, base, (baseline, live) => {
+    for (const [patchText, diagnostic] of [
+      ['id\n1\n', /at least one editable column/],
+      ['id,typo\n1,new\n', /unknown column "typo"/],
+      ['id,value\n1,new\n1,other\n', /duplicates/],
+    ]) {
+      withCsvPair(patchText, '', (patch) => {
+        const result = run('--base', baseline, live, patch);
+        assert.equal(result.status, 2);
+        assert.equal(result.output, '');
+        assert.match(result.error, diagnostic);
+      });
+    }
+    withCsvPair('id,value\n', 'id,value,extra\n1,old,\n', (patch, wrongSchema) => {
+      assert.equal(run('--base', baseline, live, patch).status, 0);
+      const wrong = run('--base', baseline, wrongSchema, patch);
+      assert.equal(wrong.status, 2);
+      assert.match(wrong.error, /current CSV has extra columns/);
+      const mixed = run('--base', baseline, '--forbid-delete', live, patch);
+      assert.equal(mixed.status, 2);
+      assert.match(mixed.error, /applies to snapshot comparison only/);
+    });
+  });
+});

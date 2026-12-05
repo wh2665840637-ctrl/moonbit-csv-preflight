@@ -34,12 +34,13 @@ fn keys_missing_from(source : KeyedCsv, other : KeyedCsv) -> Array[String] {
 fn align_columns(
   before : @csv.CsvTable,
   after : @csv.CsvTable,
+  side~ : String = "proposed CSV",
 ) -> Array[Int32] raise InputError {
   let after_positions = []
   for column in before.headers {
     guard after.column_index(column) is Some(index) else {
       raise InputError(
-        "proposed CSV is missing column \{Json::string(column).stringify()}",
+        "\{side} is missing column \{Json::string(column).stringify()}",
       )
     }
     after_positions.push(index)
@@ -49,7 +50,7 @@ fn align_columns(
       before.column_index(column) is None
     })
     let names = added.map(column => Json::string(column).stringify()).join(", ")
-    raise InputError("proposed CSV has extra columns: \{names}")
+    raise InputError("\{side} has extra columns: \{names}")
   }
   after_positions
 }

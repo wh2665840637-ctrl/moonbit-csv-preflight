@@ -1,6 +1,6 @@
 name = "wh2665840637-ctrl/moonbit-csv-preflight"
 
-version = "0.2.0"
+version = "0.3.0"
 
 preferred_target = "js"
 
@@ -14,5 +14,6 @@ description = "Preview changes before importing a new CSV file."
 
 import {
   "2515050242/wayfarer@0.1.0",
+  "JingLan0v0/moonrow@0.1.0",
   "moonbitlang/x@0.5.6",
 }

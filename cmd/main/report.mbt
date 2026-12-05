@@ -68,3 +68,26 @@ fn render_json_report(
     ]),
   ).stringify()
 }
+
+///|
+fn report_snapshot(
+  key : String,
+  difference : TableDifference,
+  forbid_delete : Bool,
+  json : Bool,
+) -> Unit {
+  let blocked = forbid_delete && !difference.removed.is_empty()
+  if json {
+    println(render_json_report(key, difference, blocked))
+  } else {
+    println(render_report(key, difference))
+    if blocked {
+      println(
+        "BLOCKED: --forbid-delete prevents removing \{difference.removed.length()} record(s).",
+      )
+    }
+  }
+  if blocked {
+    set_exit_status(3)
+  }
+}

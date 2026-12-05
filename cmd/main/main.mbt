@@ -2,8 +2,8 @@
 fn command() -> @argparse.Command {
   @argparse.Command(
     "moonbit-csv-preflight",
-    about="Preview changes before importing a new CSV file.",
-    version="0.2.0",
+    about="Compare CSV snapshots or merge a partial update against its baseline.",
+    version="0.3.0",
     arg_required_else_help=true,
     flags=[
       @argparse.FlagArg(
@@ -18,6 +18,10 @@ fn command() -> @argparse.Command {
         about="Name of the column used to match records (default: id).",
         default_values=["id"],
       ),
+      @argparse.OptionArg(
+        "base",
+        about="Original CSV before editing. With this option, the two positional files are the current CSV and the patch CSV.",
+      ),
     ],
     positionals=[
       @argparse.PositionArg(
@@ -27,7 +31,7 @@ fn command() -> @argparse.Command {
       ),
       @argparse.PositionArg(
         "after",
-        about="Path to the proposed CSV file.",
+        about="Path to the proposed CSV snapshot or partial patch.",
         num_args=@argparse.ValueRange::single(),
       ),
     ],
@@ -49,21 +53,23 @@ fn main {
       try {
         let before = index_by_key(read_csv(before_path), before_path, key)
         let after = index_by_key(read_csv(after_path), after_path, key)
-        let difference = compare_tables(before, after)
-        let blocked = matches.flags.get("forbid-delete").unwrap_or(false) &&
-          !difference.removed.is_empty()
-        if matches.flags.get("json").unwrap_or(false) {
-          println(render_json_report(key, difference, blocked))
-        } else {
-          println(render_report(key, difference))
-          if blocked {
-            println(
-              "BLOCKED: --forbid-delete prevents removing \{difference.removed.length()} record(s).",
+        let forbid_delete = matches.flags.get("forbid-delete").unwrap_or(false)
+        let json = matches.flags.get("json").unwrap_or(false)
+        if matches.values.get("base") is Some([base_path]) {
+          if forbid_delete {
+            raise InputError(
+              "--forbid-delete applies to snapshot comparison only",
             )
           }
-        }
-        if blocked {
-          set_exit_status(3)
+          let base = index_by_key(read_csv(base_path), base_path, key)
+          report_patch(plan_patch(key, base, before, after), json)
+        } else {
+          report_snapshot(
+            key,
+            compare_tables(before, after),
+            forbid_delete,
+            json,
+          )
         }
       } catch {
         InputError(message) => report_error("Error: \{message}")
