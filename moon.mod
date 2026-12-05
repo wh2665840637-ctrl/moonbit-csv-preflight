@@ -1,6 +1,6 @@
 name = "wh2665840637-ctrl/moonbit-csv-preflight"
 
-version = "0.3.0"
+version = "0.4.0"
 
 preferred_target = "js"
 
@@ -10,7 +10,7 @@ repository = "https://github.com/wh2665840637-ctrl/moonbit-csv-preflight"
 
 license = "MIT"
 
-description = "Preview changes before importing a new CSV file."
+description = "Check and merge concurrent edits before importing a CSV patch."
 
 import {
   "2515050242/wayfarer@0.1.0",

@@ -163,7 +163,14 @@ fn plan_patch(
 }
 
 ///|
-fn report_patch(plan : PatchPlan, json : Bool) -> Unit {
+fn report_patch(
+  plan : PatchPlan,
+  json : Bool,
+  output : String?,
+) -> Unit raise InputError {
+  if (plan.csv, output) is (Some(csv), Some(path)) {
+    save_merged_csv(path, csv)
+  }
   if json {
     println(
       Json::object(
@@ -184,7 +191,10 @@ fn report_patch(plan : PatchPlan, json : Bool) -> Unit {
       ).stringify(),
     )
   } else if plan.csv is Some(csv) {
-    write_stdout(csv)
+    match output {
+      Some(path) => println("Saved CSV to \{Json::string(path).stringify()}")
+      None => write_stdout(csv)
+    }
   } else {
     for conflict in plan.conflicts {
       print_stderr(@json.ToJson::to_json(conflict).stringify())

@@ -3,7 +3,7 @@ fn command() -> @argparse.Command {
   @argparse.Command(
     "moonbit-csv-preflight",
     about="Compare CSV snapshots or merge a partial update against its baseline.",
-    version="0.3.0",
+    version="0.4.0",
     arg_required_else_help=true,
     flags=[
       @argparse.FlagArg(
@@ -21,6 +21,10 @@ fn command() -> @argparse.Command {
       @argparse.OptionArg(
         "base",
         about="Original CSV before editing. With this option, the two positional files are the current CSV and the patch CSV.",
+      ),
+      @argparse.OptionArg(
+        "output",
+        about="Write the merged UTF-8 CSV to a new file (requires --base).",
       ),
     ],
     positionals=[
@@ -55,6 +59,10 @@ fn main {
         let after = index_by_key(read_csv(after_path), after_path, key)
         let forbid_delete = matches.flags.get("forbid-delete").unwrap_or(false)
         let json = matches.flags.get("json").unwrap_or(false)
+        let output = match matches.values.get("output") {
+          Some([path]) => Some(path)
+          _ => None
+        }
         if matches.values.get("base") is Some([base_path]) {
           if forbid_delete {
             raise InputError(
@@ -62,8 +70,11 @@ fn main {
             )
           }
           let base = index_by_key(read_csv(base_path), base_path, key)
-          report_patch(plan_patch(key, base, before, after), json)
+          report_patch(plan_patch(key, base, before, after), json, output)
         } else {
+          if output is Some(_) {
+            raise InputError("--output requires --base")
+          }
           report_snapshot(
             key,
             compare_tables(before, after),

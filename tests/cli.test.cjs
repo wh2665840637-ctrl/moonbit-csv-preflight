@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
-const { mkdtempSync, rmdirSync, unlinkSync, writeFileSync } = require('node:fs');
+const { mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, unlinkSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
 const { test } = require('node:test');
@@ -47,6 +47,7 @@ test('the entry point handles help, version, and missing arguments', () => {
   assert.match(help.output, /--key/);
   assert.match(help.output, /--forbid-delete/);
   assert.match(help.output, /--json/);
+  assert.match(help.output, /--output/);
   const version = run('--version');
   assert.equal(version.status, 0);
   assert.match(version.output, /^\d+\.\d+\.\d+/);
@@ -283,4 +284,51 @@ test('rejects invalid patch schemas and incompatible switches without producing 
       assert.match(mixed.error, /applies to snapshot comparison only/);
     });
   });
+});
+
+test('saves the merged CSV as UTF-8 at an output path with spaces', () => {
+  withCsvPair('id,name\n001,更新前\n', 'id,name\n001,更新后\n', (baseline, patch) => {
+    const directory = mkdtempSync(join(tmpdir(), 'csv preflight output-'));
+    const output = join(directory, '合并 结果.csv');
+    try {
+      const result = run('--base', baseline, '--output', output, '--json', baseline, patch);
+      assert.equal(result.status, 0);
+      assert.equal(result.error, '');
+      const report = JSON.parse(result.output);
+      const expected = '"id","name"\n"001","更新后"\n';
+      assert.equal(report.csv, expected);
+      assert.deepEqual(readFileSync(output), Buffer.from(expected, 'utf8'));
+      assert.deepEqual(readdirSync(directory), ['合并 结果.csv']);
+    } finally {
+      rmSync(output, { force: true });
+      rmdirSync(directory);
+    }
+  });
+});
+
+test('refuses to replace an existing destination, including an input file', () => {
+  const initial = 'id,name\n1,Original\n';
+  withCsvPair(initial, 'id,name\n1,Proposed\n', (baseline, patch) => {
+    const result = run('--base', baseline, '--output', baseline, baseline, patch);
+    assert.equal(result.status, 2);
+    assert.equal(result.output, '');
+    assert.match(result.error, /destination already exists/);
+    assert.equal(readFileSync(baseline, 'utf8'), initial);
+    assert.deepEqual(readdirSync(resolve(baseline, '..')).sort(), ['after.csv', 'before.csv']);
+    const noBase = run('--output', baseline, baseline, patch);
+    assert.equal(noBase.status, 2);
+    assert.match(noBase.error, /--output requires --base/);
+  });
+});
+
+test('does not create an output file when any patch conflict blocks the batch', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'csv preflight conflict-'));
+  try {
+    const result = patchExample('roster', '--json', '--output', join(directory, 'merged.csv'));
+    assert.equal(result.status, 3);
+    assert.equal(JSON.parse(result.output).csv, null);
+    assert.deepEqual(readdirSync(directory), []);
+  } finally {
+    rmdirSync(directory);
+  }
 });
