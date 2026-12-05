@@ -2,13 +2,15 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
+十二月黑客松验收版本为 [v0.4.0](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.4.0)。[验收说明](docs/acceptance.md) 提供检出命令、复现结果和源码位置。
+
 ## 三方补丁导入
 
-准备三份 UTF-8 CSV。基线是提交者开始编辑前的完整导出，当前表是预检时重新导出的同结构数据，补丁只需包含编号列和要提交的字段。安装 [MoonBit 工具链](https://www.moonbitlang.cn/download/) 和 Node.js 后，在仓库根目录运行以下示例。
+准备三份 UTF-8 CSV。基线是提交者开始编辑前的完整导出，当前表是预检时重新导出的同结构数据，补丁只需包含编号列和要提交的字段。安装 [MoonBit 工具链](https://www.moonbitlang.cn/download/) 和 Node.js 24 后，在仓库根目录运行以下示例。
 
 ```powershell
 moon build --target js --debug
-node _build/js/debug/build/cmd/main/main.js --base examples/patch/products-base.csv --key sku examples/patch/products-current.csv examples/patch/products-update.csv
+node _build/js/debug/build/cmd/main/main.js --base examples/patch/products-base.csv --key sku --output merged-products.csv examples/patch/products-current.csv examples/patch/products-update.csv
 ```
 
 工具根据编号和列名对应单元格。无论数据行和表头顺序如何，输出沿用当前表的列名和行列顺序，保留当前表中新加入的记录。
@@ -39,7 +41,8 @@ node _build/js/debug/build/cmd/main/main.js --json --base examples/patch/invento
 ```
 
 - 默认将成功合并的 CSV 写到标准输出，遇到冲突时将含物理行号的诊断写到标准错误。加 `--json` 后，标准输出为 JSON。被拦截时 `csv` 为 `null` 且 `applied_cells` 为 `0`，`already_applied_cells` 仍报告已经一致的字段数。
-- 基线与当前表需要相同的列名集合，补丁只能更新三份文件中可对应的单条编号记录。表头和编号须唯一且非空。当前表在导出后如果又被修改，重新导出并运行预检。合并在本地内存完成，由使用者按退出码决定是否导入。若保存输出，请使用新文件。
+- `--output 路径` 将成功合并的 UTF-8 CSV 保存为新文件。目标目录须存在并支持文件硬链接，例如本地 NTFS 或 ext4。目标已存在时返回 `2` 并保留其内容。遇到合并冲突时返回 `3` 并省略文件输出。该选项可与 `--json` 同时使用。
+- 基线与当前表需要相同的列名集合，补丁只能更新三份文件中可对应的单条编号记录。表头和编号须唯一且非空。当前表在导出后如果又被修改，重新导出并运行预检。合并在本地内存完成，由使用者按退出码决定是否导入。
 - 输出的 CSV 使用双引号和 LF。Wayfarer 将引号字段中的换行统一为 LF。提交给 MoonRow 比较的行列子集受其默认限制约束，每份子集最多 50,000 行数据、100 列，每字段最多 262,144 个 UTF-16 单元。
 
 ### 与 MoonRow 的关系
@@ -63,7 +66,7 @@ moon run cmd/main -- --key sku examples/products-before.csv examples/products-af
 | 退出码 | 含义 |
 | --- | --- |
 | `0` | 比较或合并成功。显示帮助或版本时也返回 `0`。 |
-| `2` | 命令参数、文件、编码、CSV 格式、表头或编号有误。 |
+| `2` | 命令参数、文件读写、编码、CSV 格式、表头或编号有误。 |
 | `3` | 三方导入发生冲突，或快照对比开启 `--forbid-delete` 后发现删除项。 |
 
 ### 快照对比演示
@@ -115,7 +118,7 @@ moon run cmd/main -- --json --key sku examples/products-before.csv examples/prod
 安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
 
 ```powershell
-git clone https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.4.0 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
 moon check --target js --deny-warn
 moon test --target js
@@ -123,14 +126,15 @@ moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-4 项 MoonBit 单元测试直接验证快照比较。15 项命令行测试运行构建后的脚本，覆盖三组补丁示例、冲突时零输出、重复应用、数字前导零、多行引号、非法编码和大量删除时的完整报告。
+4 项 MoonBit 单元测试直接验证快照比较。18 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、数字前导零、多行引号、非法编码、大量删除时的完整报告，以及文件冲突控制和 UTF-8 保存。
 
 ## 实现说明
 
 1. [`csv_input.mbt`](cmd/main/csv_input.mbt) 读取原始字节，严格验证 UTF-8，再解析 CSV。这样编码错误会在对比前被发现。
 2. [`keyed_csv.mbt`](cmd/main/keyed_csv.mbt) 用指定列建立编号到记录位置的映射。空编号会被拒绝，重复编号会显示两条记录的起始行。编号按原始字符串比较，前导零保留。
 3. [`difference.mbt`](cmd/main/difference.mbt) 先按列名对齐两份表，再按编号查找增删改。这里把缺列和多列视为输入错误，避免把表结构变化误报为大量字段修改。
-4. [`report.mbt`](cmd/main/report.mbt) 把同一份比对结果输出为文本或 JSON。[`main.mbt`](cmd/main/main.mbt) 负责参数和退出状态。禁止删除规则只影响状态码和报告，程序始终只读取输入文件，具体导入由使用者决定。
+4. [`report.mbt`](cmd/main/report.mbt) 输出快照差异。[`main.mbt`](cmd/main/main.mbt) 负责参数和退出状态。
+5. [`patch.mbt`](cmd/main/patch.mbt) 负责补丁冲突判断与合并。[`csv_output.mbt`](cmd/main/csv_output.mbt) 完整写入临时文件后发布到目标路径，拒绝覆盖已有文件。实际导入由使用者执行。
 
 ## 依赖与许可证
 
