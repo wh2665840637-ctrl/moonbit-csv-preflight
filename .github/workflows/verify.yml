@@ -29,6 +29,7 @@ jobs:
       - name: Check, build and test
         run: |
           moon version --all
+          moon update
           moon check --target js --deny-warn
           moon test --target js
           moon build --target js --debug

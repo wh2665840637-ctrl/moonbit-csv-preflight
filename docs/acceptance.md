@@ -1,14 +1,15 @@
 # 最终验收复现说明
 
-《CSV 导入变更预检工具》的参赛版本为 [v0.4.0](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.4.0)。项目把基于旧快照编辑的局部 CSV 补丁合并到当前表，避免意外覆盖其他人对同一字段的改动。
+《CSV 导入变更预检工具》的参赛版本为 [v0.4.1](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.4.1)。项目把基于旧快照编辑的局部 CSV 补丁合并到当前表，避免意外覆盖其他人对同一字段的改动。
 
 ## 构建和测试
 
 已使用 Windows、MoonBit `moonc v1.0.0-rc1+3c0520448`、Node.js `24.22.3` 验证。安装 Git、MoonBit 和 Node.js 24 后运行。
 
 ```powershell
-git clone --branch v0.4.0 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.4.1 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
+moon update
 moon check --target js --deny-warn
 moon test --target js
 moon build --target js --debug

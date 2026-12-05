@@ -2,13 +2,14 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-十二月黑客松验收版本为 [v0.4.0](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.4.0)。[验收说明](docs/acceptance.md) 提供检出命令、复现结果和源码位置。
+十二月黑客松验收版本为 [v0.4.1](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.4.1)。[验收说明](docs/acceptance.md) 提供检出命令、复现结果和源码位置。
 
 ## 三方补丁导入
 
 准备三份 UTF-8 CSV。基线是提交者开始编辑前的完整导出，当前表是预检时重新导出的同结构数据，补丁只需包含编号列和要提交的字段。安装 [MoonBit 工具链](https://www.moonbitlang.cn/download/) 和 Node.js 24 后，在仓库根目录运行以下示例。
 
 ```powershell
+moon update
 moon build --target js --debug
 node _build/js/debug/build/cmd/main/main.js --base examples/patch/products-base.csv --key sku --output merged-products.csv examples/patch/products-current.csv examples/patch/products-update.csv
 ```
@@ -118,8 +119,9 @@ moon run cmd/main -- --json --key sku examples/products-before.csv examples/prod
 安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
 
 ```powershell
-git clone --branch v0.4.0 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.4.1 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
+moon update
 moon check --target js --deny-warn
 moon test --target js
 moon build --target js --debug
