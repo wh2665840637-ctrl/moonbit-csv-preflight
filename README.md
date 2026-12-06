@@ -2,7 +2,7 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-十二月黑客松验收版本为 [v0.4.1](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.4.1)。[验收说明](docs/acceptance.md) 提供检出命令、复现结果和源码位置。
+十二月黑客松验收版本为 [v0.5.0](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.0)。[验收说明](docs/acceptance.md) 提供检出命令、复现结果和源码位置。
 
 ## 三方补丁导入
 
@@ -51,6 +51,24 @@ node _build/js/debug/build/cmd/main/main.js --json --base examples/patch/invento
 [MoonRow 0.1.0](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 提供两份快照的按键对比，包含行列重排、组合主键、编号诊断以及增删改和 JSON 报告。新版通过依赖调用 `compare_csv`，比较基线和补丁中同一组行列，取得提交者实际修改的字段。
 
 新增的 MoonBit 实现在 [`patch.mbt`](cmd/main/patch.mbt)，负责选择要对比的行列、识别当前数据中的并发冲突、按整批全有或全无规则输出新 CSV。旧版的两份快照命令保留为兼容用法。功能实现见 [三方合并提交](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/commit/0724dfdae2103041d96181494dab6fff2f08f333)，三组输入和预期输出由 [命令行测试](tests/cli.test.cjs) 校验。
+
+### 导入前审计
+
+用 `--audit` 生成 JSON 清单，供导入前复核。报告只列出补丁相对基线实际改动的字段，以及漏掉或冲突的编号。每条字段记录包含编号、列名、三个值，以及它在基线、当前表和补丁中的起始行号。引号内的换行计入行号。
+
+```powershell
+node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv examples/patch/roster-current.csv examples/patch/roster-update.csv
+```
+
+| 字段或状态 | 含义 |
+| --- | --- |
+| `status` | `ready` 时整批可合并，退出码为 `0`。 `blocked` 时至少有一项冲突，退出码为 `3`。 |
+| `compatible_cells` | 当前值仍等于基线、可以应用补丁的字段数。即使整批被拦截，也保留这个计数供审核。 |
+| `would_apply_cells` | 按整批规则实际运行合并时会更新的字段数。整批被拦截时为 `0`。 |
+| `already_applied_cells` | 当前值已经等于补丁值的字段数。 |
+| `edits[].decision` | `compatible`、`already_applied` 或 `conflict`。缺失编号列在 `conflicts`。 |
+
+在报名名单示例里，`R001` 的组别可以修改，但 `R002` 存在冲突。报告同时展示两项判断，整批的 `would_apply_cells` 为 `0`。审计模式只输出清单，可通过常规合并命令另行生成 CSV。使用 `--audit` 时须提供 `--base`，且不能同时传入 `--output`。
 
 ## 两份快照对比
 
@@ -119,7 +137,7 @@ moon run cmd/main -- --json --key sku examples/products-before.csv examples/prod
 安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
 
 ```powershell
-git clone --branch v0.4.1 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.5.0 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
 moon update
 moon check --target js --deny-warn
@@ -128,7 +146,7 @@ moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-4 项 MoonBit 单元测试直接验证快照比较。18 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、数字前导零、多行引号、非法编码、大量删除时的完整报告，以及文件冲突控制和 UTF-8 保存。
+4 项 MoonBit 单元测试直接验证快照比较。21 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和逐字段审计。
 
 ## 实现说明
 
@@ -137,6 +155,7 @@ node --test tests/cli.test.cjs
 3. [`difference.mbt`](cmd/main/difference.mbt) 先按列名对齐两份表，再按编号查找增删改。这里把缺列和多列视为输入错误，避免把表结构变化误报为大量字段修改。
 4. [`report.mbt`](cmd/main/report.mbt) 输出快照差异。[`main.mbt`](cmd/main/main.mbt) 负责参数和退出状态。
 5. [`patch.mbt`](cmd/main/patch.mbt) 负责补丁冲突判断与合并。[`csv_output.mbt`](cmd/main/csv_output.mbt) 完整写入临时文件后发布到目标路径，拒绝覆盖已有文件。实际导入由使用者执行。
+6. [`patch_audit.mbt`](cmd/main/patch_audit.mbt) 把同一套合并判断和输入行号输出为审计报告。
 
 ## 依赖与许可证
 

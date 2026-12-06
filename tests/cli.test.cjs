@@ -48,6 +48,7 @@ test('the entry point handles help, version, and missing arguments', () => {
   assert.match(help.output, /--forbid-delete/);
   assert.match(help.output, /--json/);
   assert.match(help.output, /--output/);
+  assert.match(help.output, /--audit/);
   const version = run('--version');
   assert.equal(version.status, 0);
   assert.match(version.output, /^\d+\.\d+\.\d+/);
@@ -327,6 +328,81 @@ test('does not create an output file when any patch conflict blocks the batch', 
     const result = patchExample('roster', '--json', '--output', join(directory, 'merged.csv'));
     assert.equal(result.status, 3);
     assert.equal(JSON.parse(result.output).csv, null);
+    assert.deepEqual(readdirSync(directory), []);
+  } finally {
+    rmdirSync(directory);
+  }
+});
+
+test('audits a ready batch with only edited values and physical lines in all three files', () => {
+  const base = 'id,name,note\n1,"Internal\nname",old\n2,Hidden,first\n';
+  const live = 'note,id,name\nlast,2,"Other\nname"\nold,1,current\n';
+  const changes = 'note,id\nlast,2\nnew,1\n';
+  withCsvPair(base, live, (baseline, current) => {
+    withCsvPair(changes, '', (patch) => {
+      const result = run('--audit', '--base', baseline, current, patch);
+      assert.equal(result.status, 0);
+      assert.equal(result.error, '');
+      assert.deepEqual(JSON.parse(result.output), {
+        status: 'ready',
+        compatible_cells: 1,
+        would_apply_cells: 1,
+        already_applied_cells: 1,
+        conflicts: [],
+        edits: [
+          {
+            key: '1', column: 'note', baseline_line: 2, current_line: 4, patch_line: 3,
+            base: 'old', current: 'old', proposed: 'new', decision: 'compatible',
+          },
+          {
+            key: '2', column: 'note', baseline_line: 4, current_line: 2, patch_line: 2,
+            base: 'first', current: 'last', proposed: 'last', decision: 'already_applied',
+          },
+        ],
+      });
+      assert.doesNotMatch(result.output, /Internal|Hidden|Other/);
+    });
+  });
+});
+
+test('a blocked audit lists compatible and conflicting fields with zero pending writes', () => {
+  const result = patchExample('roster', '--audit');
+  assert.equal(result.status, 3);
+  assert.equal(result.error, '');
+  const audit = JSON.parse(result.output);
+  assert.equal(audit.status, 'blocked');
+  assert.equal(audit.compatible_cells, 1);
+  assert.equal(audit.would_apply_cells, 0);
+  assert.equal(audit.already_applied_cells, 0);
+  assert.equal(Object.hasOwn(audit, 'csv'), false);
+  assert.deepEqual(audit.edits.map(({ key, decision }) => [key, decision]), [
+    ['R001', 'compatible'],
+    ['R002', 'conflict'],
+  ]);
+  assert.deepEqual(audit.conflicts.map(({ key, code }) => [key, code]), [
+    ['R002', 'concurrent_edit'],
+  ]);
+
+  const missing = patchExample('inventory', '--audit');
+  assert.equal(missing.status, 3);
+  const inventory = JSON.parse(missing.output);
+  assert.equal(inventory.already_applied_cells, 1);
+  assert.deepEqual(inventory.conflicts.map(({ key, code }) => [key, code]), [
+    ['WH-02', 'key_missing_from_current'],
+    ['WH-99', 'key_not_in_base'],
+  ]);
+});
+
+test('audit requires a baseline and rejects file writes before touching the destination', () => {
+  const directory = mkdtempSync(join(tmpdir(), 'csv preflight audit-'));
+  try {
+    const noBase = run('--audit', 'current.csv', 'patch.csv');
+    assert.equal(noBase.status, 2);
+    assert.match(noBase.error, /--audit requires --base/);
+    const result = patchExample('roster', '--audit', '--output', join(directory, 'merged.csv'));
+    assert.equal(result.status, 2);
+    assert.equal(result.output, '');
+    assert.match(result.error, /--audit cannot be used with --output/);
     assert.deepEqual(readdirSync(directory), []);
   } finally {
     rmdirSync(directory);

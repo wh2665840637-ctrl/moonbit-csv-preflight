@@ -3,7 +3,7 @@ fn command() -> @argparse.Command {
   @argparse.Command(
     "moonbit-csv-preflight",
     about="Compare CSV snapshots or merge a partial update against its baseline.",
-    version="0.4.1",
+    version="0.5.0",
     arg_required_else_help=true,
     flags=[
       @argparse.FlagArg(
@@ -11,6 +11,10 @@ fn command() -> @argparse.Command {
         about="Exit with status 3 when records would be removed.",
       ),
       @argparse.FlagArg("json", about="Write the result as one JSON document."),
+      @argparse.FlagArg(
+        "audit",
+        about="Report per-field merge decisions as JSON without generating CSV (requires --base).",
+      ),
     ],
     options=[
       @argparse.OptionArg(
@@ -55,26 +59,42 @@ fn main {
         )
       }
       try {
-        let before = index_by_key(read_csv(before_path), before_path, key)
-        let after = index_by_key(read_csv(after_path), after_path, key)
         let forbid_delete = matches.flags.get("forbid-delete").unwrap_or(false)
         let json = matches.flags.get("json").unwrap_or(false)
+        let audit = matches.flags.get("audit").unwrap_or(false)
+        let base = match matches.values.get("base") {
+          Some([path]) => Some(path)
+          _ => None
+        }
         let output = match matches.values.get("output") {
           Some([path]) => Some(path)
           _ => None
         }
-        if matches.values.get("base") is Some([base_path]) {
+        if audit && base is None {
+          raise InputError("--audit requires --base")
+        }
+        if output is Some(_) && base is None {
+          raise InputError("--output requires --base")
+        }
+        if audit && output is Some(_) {
+          raise InputError("--audit cannot be used with --output")
+        }
+        let before = index_by_key(read_csv(before_path), before_path, key)
+        let after = index_by_key(read_csv(after_path), after_path, key)
+        if base is Some(base_path) {
           if forbid_delete {
             raise InputError(
               "--forbid-delete applies to snapshot comparison only",
             )
           }
           let base = index_by_key(read_csv(base_path), base_path, key)
-          report_patch(plan_patch(key, base, before, after), json, output)
-        } else {
-          if output is Some(_) {
-            raise InputError("--output requires --base")
+          let plan = plan_patch(key, base, before, after, audit~)
+          if audit {
+            report_patch_audit(plan)
+          } else {
+            report_patch(plan, json, output)
           }
+        } else {
           report_snapshot(
             key,
             compare_tables(before, after),
