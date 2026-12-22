@@ -4,6 +4,8 @@
 
 十二月黑客松验收版本为 [v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2)。[验收说明](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/v0.5.2/docs/acceptance.md) 提供检出命令、复现结果和源码位置。
 
+[更新记录](CHANGELOG.md) 列出了各版本的变化和主分支新增测试的运行方法。下文的验收命令和测试数量以固定版本 v0.5.2 为准。
+
 以[报名名单](examples/patch/roster-update.csv)为例，两个人从同一份旧名单出发修改组别。`--audit` 会先核对每个字段，再判断整批能否导入。
 
 | 编号 | 编辑前的组别 | 当前组别 | 补丁中的组别 | 预检结果 |
