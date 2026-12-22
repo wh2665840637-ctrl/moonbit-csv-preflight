@@ -2,7 +2,7 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-十二月黑客松验收版本为 [v0.5.1](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.1)。[验收说明](docs/acceptance.md) 提供检出命令、复现结果和源码位置。
+十二月黑客松验收版本为 [v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2)。[验收说明](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/v0.5.2/docs/acceptance.md) 提供检出命令、复现结果和源码位置。
 
 以[报名名单](examples/patch/roster-update.csv)为例，两个人从同一份旧名单出发修改组别。`--audit` 会先核对每个字段，再判断整批能否导入。
 
@@ -12,6 +12,19 @@
 | R002 | B | D | C | 已有人改为 D，写入 C 会覆盖对方的修改 |
 
 这批数据会被整体拦截，R001 也不会写入。审核者可以根据报告中的行号，找到 R002 并确认应保留哪个组别。
+
+## 从 Mooncakes 试用
+
+[Mooncakes 模块](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.2) 提供命令行工具源码、测试和示例。使用支持 `moon fetch` 的 MoonBit 工具链和 Node.js 24，在空目录中运行以下命令。工具使用 JavaScript 后端，直接运行包内的命令行入口即可。
+
+```powershell
+moon fetch wh2665840637-ctrl/moonbit-csv-preflight@0.5.2
+cd .repos/wh2665840637-ctrl/moonbit-csv-preflight/0.5.2
+moon build --target js --debug
+node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/products-base.csv --key sku examples/patch/products-current.csv examples/patch/products-update.csv
+```
+
+预期输出 JSON，含有 `"status":"ready"` 和 `"would_apply_cells":2`。审计仅输出报告，不写文件。也可以按下文的 Git 命令检出相同版本。
 
 ## 三方补丁导入
 
@@ -147,7 +160,7 @@ moon run cmd/main -- --json --key sku examples/products-before.csv examples/prod
 安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
 
 ```powershell
-git clone --branch v0.5.1 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.5.2 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
 moon update
 moon check --target js --deny-warn
@@ -156,7 +169,7 @@ moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-4 项 MoonBit 单元测试直接验证快照比较。24 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、空白列名、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和同一行内不同字段的合并判断。
+7 项 MoonBit 单元测试直接验证快照比较与三方合并。24 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、空白列名、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和同一行内不同字段的合并判断。
 
 ## 实现说明
 

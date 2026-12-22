@@ -1,8 +1,12 @@
 name = "wh2665840637-ctrl/moonbit-csv-preflight"
 
-version = "0.5.1"
+version = "0.5.2"
 
 preferred_target = "js"
+
+supported_targets = "js"
+
+keywords = [ "csv", "merge", "cli", "data-validation" ]
 
 readme = "README.md"
 

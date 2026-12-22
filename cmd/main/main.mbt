@@ -3,7 +3,7 @@ fn command() -> @argparse.Command {
   @argparse.Command(
     "moonbit-csv-preflight",
     about="Compare CSV snapshots or merge a partial update against its baseline.",
-    version="0.5.1",
+    version="0.5.2",
     arg_required_else_help=true,
     flags=[
       @argparse.FlagArg(
