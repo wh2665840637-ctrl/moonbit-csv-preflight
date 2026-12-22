@@ -27,7 +27,17 @@ fn read_csv(path : String) -> @csv.CsvTable raise InputError {
       )
   }
   match @csv.parse_csv(contents) {
-    Ok(table) => table
+    Ok(table) => {
+      // Check for blank names without changing exact column matching.
+      for index, name in table.headers {
+        if name.trim().is_empty() {
+          raise InputError(
+            "invalid CSV '\{path}': header column \{index + 1}: blank name",
+          )
+        }
+      }
+      table
+    }
     Err(error) =>
       raise InputError("invalid CSV '\{path}': \{describe_csv_error(error)}")
   }

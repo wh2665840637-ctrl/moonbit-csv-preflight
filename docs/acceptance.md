@@ -1,13 +1,13 @@
 # 最终验收复现说明
 
-《CSV 导入变更预检工具》的参赛版本为 [v0.5.0](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.0)。项目把基于旧快照编辑的局部 CSV 补丁合并到当前表，避免意外覆盖其他人对同一字段的改动。
+《CSV 导入变更预检工具》的参赛版本为 [v0.5.1](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.1)。项目把基于旧快照编辑的局部 CSV 补丁合并到当前表，避免意外覆盖其他人对同一字段的改动。
 
 ## 构建和测试
 
-已使用 Windows、MoonBit `moonc v1.0.0-rc1+3c0520448`、Node.js `24.22.3` 验证。安装 Git、MoonBit 和 Node.js 24 后运行。
+已使用 Windows、MoonBit `moonc v1.0.0-rc1+3c0520448`、Node.js `24.24.0` 验证。安装 Git、MoonBit 和 Node.js 24 后运行。
 
 ```powershell
-git clone --branch v0.5.0 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.5.1 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
 moon update
 moon check --target js --deny-warn
@@ -16,7 +16,17 @@ moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-预计通过 4 项 MoonBit 单元测试和 21 项命令行测试。
+预计通过 4 项 MoonBit 单元测试和 24 项命令行测试。
+
+## v0.5.1 的输入校验
+
+旧版会接受只有空白字符的列名，导致审计记录里看不出修改的是哪一列。现在遇到这类输入时，程序会报告文件名和列序号，以退出码 `2` 结束。带有实际文字的列名仍按原文匹配。
+
+以下命令单独运行三项新增测试，覆盖空白列名、列名首尾空格，以及同一行中同时存在可合并、已应用和冲突三个字段的情况。最后一种情况会拦截整批，写入数为零。
+
+```powershell
+node --test --test-name-pattern "whitespace-only|surrounding spaces|one row can" tests/cli.test.cjs
+```
 
 ## 三组演示
 

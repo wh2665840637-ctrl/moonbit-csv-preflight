@@ -2,7 +2,16 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-十二月黑客松验收版本为 [v0.5.0](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.0)。[验收说明](docs/acceptance.md) 提供检出命令、复现结果和源码位置。
+十二月黑客松验收版本为 [v0.5.1](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.1)。[验收说明](docs/acceptance.md) 提供检出命令、复现结果和源码位置。
+
+以[报名名单](examples/patch/roster-update.csv)为例，两个人从同一份旧名单出发修改组别。`--audit` 会先核对每个字段，再判断整批能否导入。
+
+| 编号 | 编辑前的组别 | 当前组别 | 补丁中的组别 | 预检结果 |
+| --- | --- | --- | --- | --- |
+| R001 | A | A | B | 当前值未变，可以改为 B |
+| R002 | B | D | C | 已有人改为 D，写入 C 会覆盖对方的修改 |
+
+这批数据会被整体拦截，R001 也不会写入。审核者可以根据报告中的行号，找到 R002 并确认应保留哪个组别。
 
 ## 三方补丁导入
 
@@ -44,6 +53,7 @@ node _build/js/debug/build/cmd/main/main.js --json --base examples/patch/invento
 - 默认将成功合并的 CSV 写到标准输出，遇到冲突时将含物理行号的诊断写到标准错误。加 `--json` 后，标准输出为 JSON。被拦截时 `csv` 为 `null` 且 `applied_cells` 为 `0`，`already_applied_cells` 仍报告已经一致的字段数。
 - `--output 路径` 将成功合并的 UTF-8 CSV 保存为新文件。目标目录须存在并支持文件硬链接，例如本地 NTFS 或 ext4。目标已存在时返回 `2` 并保留其内容。遇到合并冲突时返回 `3` 并省略文件输出。该选项可与 `--json` 同时使用。
 - 基线与当前表需要相同的列名集合，补丁只能更新三份文件中可对应的单条编号记录。表头和编号须唯一且非空。当前表在导出后如果又被修改，重新导出并运行预检。合并在本地内存完成，由使用者按退出码决定是否导入。
+- 快照和补丁模式都会拒绝只含空格、制表符等空白字符的列名。其他列名保持原样，`name` 和 ` name ` 是两列。
 - 输出的 CSV 使用双引号和 LF。Wayfarer 将引号字段中的换行统一为 LF。提交给 MoonRow 比较的行列子集受其默认限制约束，每份子集最多 50,000 行数据、100 列，每字段最多 262,144 个 UTF-16 单元。
 
 ### 与 MoonRow 的关系
@@ -72,7 +82,7 @@ node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster
 
 ## 两份快照对比
 
-项目使用 MoonBit 的 JavaScript 后端，已在 Windows 上用 MoonBit `0.1.20261126` 和 Node.js `24.22.3` 验证。在仓库根目录运行以下命令。
+项目使用 MoonBit 的 JavaScript 后端，已在 Windows 上用 MoonBit `0.1.20261126` 和 Node.js `24.24.0` 验证。在仓库根目录运行以下命令。
 
 ```powershell
 moon run cmd/main -- --help
@@ -137,7 +147,7 @@ moon run cmd/main -- --json --key sku examples/products-before.csv examples/prod
 安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
 
 ```powershell
-git clone --branch v0.5.0 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.5.1 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
 moon update
 moon check --target js --deny-warn
@@ -146,7 +156,7 @@ moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-4 项 MoonBit 单元测试直接验证快照比较。21 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和逐字段审计。
+4 项 MoonBit 单元测试直接验证快照比较。24 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、空白列名、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和同一行内不同字段的合并判断。
 
 ## 实现说明
 

@@ -40,6 +40,42 @@ function withCsvPair(beforeText, afterText, check) {
   }
 }
 
+test('rejects whitespace-only headers in both comparison and patch modes', () => {
+  withCsvPair('id," \t "\n1,A\n', 'id," \t "\n1,B\n', (base, patch) => {
+    for (const args of [[base, patch], ['--audit', '--base', base, base, patch]]) {
+      const result = run(...args);
+      assert.equal(result.status, 2);
+      assert.equal(result.output, '');
+      assert.match(result.error, /before\.csv.*header column 2: blank name/);
+    }
+  });
+});
+
+test('keeps surrounding spaces in nonblank column names significant', () => {
+  withCsvPair('id,name, name \n1,A,B\n', 'id, name \n1,C\n', (base, patch) => {
+    const result = run('--base', base, base, patch);
+    assert.equal(result.status, 0);
+    assert.equal(result.output, '"id","name"," name "\n"1","A","C"\n');
+  });
+});
+
+test('one row can have compatible, already applied and conflicting fields together', () => {
+  withCsvPair('id,a,b,c\n1,A,B,C\n', 'id,a,b,c\n1,A,Y,other\n', (base, live) => {
+    withCsvPair('id,a,b,c\n1,X,Y,Z\n', '', patch => {
+      const result = run('--audit', '--base', base, live, patch);
+      assert.equal(result.status, 3);
+      const audit = JSON.parse(result.output);
+      assert.deepEqual(audit.edits.map(edit => [edit.column, edit.decision]), [
+        ['a', 'compatible'], ['b', 'already_applied'], ['c', 'conflict'],
+      ]);
+      assert.equal(audit.would_apply_cells, 0);
+      const merge = run('--json', '--base', base, live, patch);
+      assert.equal(merge.status, 3);
+      assert.equal(JSON.parse(merge.output).csv, null);
+    });
+  });
+});
+
 test('the entry point handles help, version, and missing arguments', () => {
   assert.equal(run().status, 0);
   const help = run('--help');
