@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { spawnSync } = require('node:child_process');
+const { execFile, spawnSync } = require('node:child_process');
 const { mkdtempSync, readFileSync, readdirSync, rmSync, rmdirSync, unlinkSync, writeFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
@@ -356,6 +356,49 @@ test('refuses to replace an existing destination, including an input file', () =
     assert.equal(noBase.status, 2);
     assert.match(noBase.error, /--output requires --base/);
   });
+});
+
+test('two writers competing for one destination publish only the winning CSV', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'csv preflight race-'));
+  const base = join(dir, 'base.csv');
+  const output = join(dir, 'merged.csv');
+  const values = ['first', 'second'];
+  const patches = values.map(value => join(dir, value + '.csv'));
+  try {
+    writeFileSync(base, 'id,name\n1,old\n');
+    patches.forEach((path, i) => writeFileSync(path, 'id,name\n1,' + values[i] + '\n'));
+    const results = await Promise.all(patches.map(patch => new Promise(resolveRun => {
+      execFile(process.execPath, [executable, '--base', base, '--output', output, base, patch],
+        { cwd: project, timeout: 10000 }, (error, stdout, stderr) => {
+          resolveRun({ status: error ? error.code : 0, stdout, stderr });
+        });
+    })));
+    assert.deepEqual(results.map(r => r.status).sort(), [0, 2]);
+    const winner = results.findIndex(r => r.status === 0);
+    const loser = results[1 - winner];
+    assert.equal(results[winner].stderr, '');
+    assert.match(loser.stderr, /destination already exists/);
+    assert.equal(loser.stdout, '');
+    assert.equal(readFileSync(output, 'utf8'), '"id","name"\n"1","' + values[winner] + '"\n');
+    assert.deepEqual(readdirSync(dir).sort(), ['base.csv', 'first.csv', 'merged.csv', 'second.csv']);
+  } finally {
+    for (const path of [base, output, ...patches]) rmSync(path, { force: true });
+    rmdirSync(dir);
+  }
+});
+
+test('a missing output directory fails without printing the merged CSV', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'csv preflight missing-'));
+  try {
+    const result = patchExample('products', '--key', 'sku', '--json', '--output',
+      join(dir, 'missing', 'merged.csv'));
+    assert.equal(result.status, 2);
+    assert.match(result.error, /cannot save CSV/);
+    assert.equal(result.output, '');
+    assert.deepEqual(readdirSync(dir), []);
+  } finally {
+    rmdirSync(dir);
+  }
 });
 
 test('does not create an output file when any patch conflict blocks the batch', () => {
