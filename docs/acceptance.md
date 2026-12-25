@@ -2,7 +2,18 @@
 
 《CSV 导入变更预检工具》的参赛版本为 [v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2)。项目把基于旧快照编辑的局部 CSV 补丁合并到当前表，避免意外覆盖其他人对同一字段的改动。
 
-## 先复现名单冲突（只读）
+## 同一份补丁，为什么一次放行、一次拦截？
+
+固定[基线](../examples/patch/roster-base.csv)和[补丁](../examples/patch/roster-update.csv)，只换当前表。补丁要把 R001 从 A 改到 B，把 R002 从 B 改到 C。两次审计均只读，可重复运行。
+
+| 当前表 | R001 组别 | R002 组别 | 状态 | 可合并字段数 `compatible_cells` | 整批预计写入数 `would_apply_cells` | 退出码 |
+| --- | --- | --- | --- | --- | --- | --- |
+| ① 用基线模拟无人修改 | A | B | `ready` | 2 | 2 | `0` |
+| ② [同事已修改 R002](../examples/patch/roster-current.csv) | A | D | `blocked` | 1 | 0 | `3` |
+
+[MoonRow 0.1.0](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 比较基线和补丁，两次都识别出相同的两处修改。[本工具](../cmd/main/patch.mbt) 再检查当前表，决定整批能否安全导入。[初审提交 `3bb1844` 与参赛版 `v0.5.2` 的完整差异](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/compare/3bb18443b5cd89996d27e6c9d0ce02ddcfc8b3ae...v0.5.2) 中可查看新增的三方合并和审计实现。
+
+### 检出并构建参赛版
 
 安装 Git、[MoonBit](https://www.moonbitlang.cn/download/) 和 Node.js 24。以下命令在 Windows PowerShell 中验证过。首次运行请从没有同名子目录的位置开始。如果已有参赛版源码，在仓库根目录从 `moon update` 开始。
 
@@ -11,18 +22,20 @@ git clone --branch v0.5.2 https://github.com/wh2665840637-ctrl/moonbit-csv-prefl
 cd moonbit-csv-preflight
 moon update
 moon build --target js --debug
-node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv examples/patch/roster-current.csv examples/patch/roster-update.csv
-$LASTEXITCODE
 ```
 
-**看到 `blocked` 和退出码 `3` 就复现成功了。** 这一步只读三份名单，不生成文件。后面的演示都在仓库根目录运行。
+### 在同一目录依次运行两条命令
 
-| 编号 | [基线](../examples/patch/roster-base.csv) | [当前表](../examples/patch/roster-current.csv) | [补丁](../examples/patch/roster-update.csv) | 审计判断 |
-| --- | --- | --- | --- | --- |
-| R001 | A | A | B | `compatible`，可以改为 B |
-| R002 | B | D | C | `conflict`，写入 C 会覆盖 D |
+两次都以 `--base` 指定基线，最后一个参数始终是补丁。下表列出各命令和 JSON 关键字段，完整报告还包含 `edits` 和 `conflicts`。
 
-[MoonRow 0.1.0](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 对比基线和补丁，找出两项改动。它的两表对比看不到当前表中的 D。[本项目的三方合并](../cmd/main/patch.mbt) 再读当前值，定位到 R002 的 `group` 字段（补丁第 3 行），因此报告中有 1 个可合并字段（`compatible_cells`），整批预计写入 0 个字段（`would_apply_cells`）。
+| ① 无人改动当前表 | ② 同事已修改 R002 |
+| --- | --- |
+| `node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv examples/patch/roster-base.csv examples/patch/roster-update.csv` | `node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv examples/patch/roster-current.csv examples/patch/roster-update.csv` |
+| `{"status":"ready","compatible_cells":2,"would_apply_cells":2}` | `{"status":"blocked","compatible_cells":1,"would_apply_cells":0}` |
+
+在 PowerShell 中，可在每条命令后运行 `$LASTEXITCODE` 核对退出码。
+
+第二次报告的 `conflicts[0]` 指向补丁第 3 行的 `R002.group`。基线为 B，当前为 D，补丁提议 C。直接写入会覆盖 D，因此连可合并的 R001 也暂缓写入。退出码 `3` 表示成功检测到冲突。后续演示继续在仓库根目录运行。
 
 ## 复审后新增工作
 
@@ -79,7 +92,7 @@ node _build/js/debug/build/cmd/main/main.js --base examples/patch/inventory-base
 
 ## 通过 Mooncakes 获取同一版本
 
-[Mooncakes 0.5.2](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.2) 与 Git 标签 `v0.5.2` 对应。使用支持 `moon fetch` 的工具链，在其他 MoonBit 项目之外新建空目录运行以下命令。构建完成后，从顶部名单示例的 `node` 命令开始复现。
+[Mooncakes 0.5.2](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.2) 与 Git 标签 `v0.5.2` 对应。使用支持 `moon fetch` 的工具链，在其他 MoonBit 项目之外新建空目录运行以下命令。构建完成后，从顶部对照表的两条 `node` 命令开始复现。
 
 ```powershell
 moon fetch wh2665840637-ctrl/moonbit-csv-preflight@0.5.2

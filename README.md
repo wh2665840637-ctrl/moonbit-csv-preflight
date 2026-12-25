@@ -2,9 +2,9 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-**[按验收说明运行名单示例](docs/acceptance.md)** · [参赛源码 v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2) · [更新记录与主分支测试](CHANGELOG.md)
+**[复现同一补丁放行与拦截的两种结果](docs/acceptance.md)** · [参赛源码 v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2) · [更新记录与主分支测试](CHANGELOG.md)
 
-以[报名名单](examples/patch/roster-update.csv)为例，两个人从同一份旧名单出发修改组别。`--audit` 会先核对每个字段，再判断整批能否导入。
+以[报名名单](examples/patch/roster-update.csv)为例，补丁要给两个人换组。如果名单仍与导出时一致，两处修改都能通过预检。如果同事已经把 R002 从 B 组调到了 D 组，同一份补丁就会被整批拦截。下表展示第二种情况。
 
 | 编号 | 编辑前的组别 | 当前组别 | 补丁中的组别 | 预检结果 |
 | --- | --- | --- | --- | --- |
