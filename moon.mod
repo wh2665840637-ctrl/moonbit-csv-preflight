@@ -1,6 +1,6 @@
 name = "wh2665840637-ctrl/moonbit-csv-preflight"
 
-version = "0.5.2"
+version = "0.5.3"
 
 preferred_target = "js"
 

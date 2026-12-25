@@ -2,33 +2,36 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-**[复现同一补丁放行与拦截的两种结果](docs/acceptance.md)** · [参赛源码 v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2) · [更新记录与主分支测试](CHANGELOG.md)
+**[验收说明与复现命令](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/main/docs/acceptance.md)** · [参赛源码 v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2) · [初审到参赛版的代码差异](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/compare/3bb18443b5cd89996d27e6c9d0ce02ddcfc8b3ae...v0.5.2)
 
-以[报名名单](examples/patch/roster-update.csv)为例，补丁要给两个人换组。如果名单仍与导出时一致，两处修改都能通过预检。如果同事已经把 R002 从 B 组调到了 D 组，同一份补丁就会被整批拦截。下表展示第二种情况。
+## 同一份补丁，为什么一次放行、一次拦截？
 
-| 编号 | 编辑前的组别 | 当前组别 | 补丁中的组别 | 预检结果 |
+[名单补丁](examples/patch/roster-update.csv) 要把 R001 从 A 组改到 B 组，把 R002 从 B 组改到 C 组。[MoonRow](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 比较基线和补丁，找出这两处修改。[本工具的三方合并](cmd/main/patch.mbt) 再读取当前名单，判断写入是否会覆盖别人的修改。
+
+| 当前名单 | 审计结果 | 可合并字段数 | 整批预计写入数 | 退出码 |
 | --- | --- | --- | --- | --- |
-| R001 | A | A | B | 当前值未变，可以改为 B |
-| R002 | B | D | C | 已有人改为 D，写入 C 会覆盖对方的修改 |
+| [两人组别仍为 A、B](examples/patch/roster-base.csv) | `ready` | 2 | 2 | `0` |
+| [同事已把 R002 调到 D 组](examples/patch/roster-current.csv) | `blocked` | 1 | 0 | `3` |
 
-[MoonRow](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 对比基线和补丁，找出两处组别修改。[本工具的三方合并](cmd/main/patch.mbt) 再查当前名单，发现 R002 已被改为 D。只要有一处冲突，整批都会被拦截，R001 也不会写入。
+第二次审计的 `conflicts[0]` 指向补丁第 3 行的 `R002.group`。写入 C 会覆盖同事刚改的 D，因此整批暂停，R001 也不会写入。退出码 `3` 表示检测到冲突。
 
-在仓库根目录构建后，运行这条只读命令。可以重复执行，无需准备输出文件。
+安装 MoonBit 和 Node.js 24 后，在源码根目录运行。以下两条只读命令只换了当前表，均可重复执行。`v0.5.2` 和 `v0.5.3` 的合并逻辑相同。
 
 ```powershell
 moon build --target js --debug
+# 无人改动时，预期 ready，would_apply_cells 为 2
+node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv examples/patch/roster-base.csv examples/patch/roster-update.csv
+# 同事改动后，预期 blocked，would_apply_cells 为 0
 node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv examples/patch/roster-current.csv examples/patch/roster-update.csv
 ```
 
-预期为 `blocked`，可合并字段数 `compatible_cells` 为 1，整批预计写入数 `would_apply_cells` 为 0。退出码 `3` 表示检测到冲突。查看 `edits` 中的三份行号即可定位原始记录。
-
 ## 从 Mooncakes 试用
 
-[Mooncakes 模块](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.2) 提供命令行工具源码、测试和示例。使用支持 `moon fetch` 的 MoonBit 工具链和 Node.js 24，在空目录中运行以下命令。工具使用 JavaScript 后端，直接运行包内的命令行入口即可。
+[Mooncakes 模块](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.3) 提供命令行工具源码、测试和示例。使用支持 `moon fetch` 的 MoonBit 工具链和 Node.js 24，在空目录中运行以下命令。工具使用 JavaScript 后端，直接运行包内的命令行入口即可。
 
 ```powershell
-moon fetch wh2665840637-ctrl/moonbit-csv-preflight@0.5.2
-cd .repos/wh2665840637-ctrl/moonbit-csv-preflight/0.5.2
+moon fetch wh2665840637-ctrl/moonbit-csv-preflight@0.5.3
+cd .repos/wh2665840637-ctrl/moonbit-csv-preflight/0.5.3
 moon build --target js --debug
 node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/products-base.csv --key sku examples/patch/products-current.csv examples/patch/products-update.csv
 ```
@@ -166,6 +169,8 @@ moon run cmd/main -- --json --key sku examples/products-before.csv examples/prod
 `--json` 将一份 JSON 报告写到标准输出。其中 `summary` 给出增删改计数，`added` 和 `removed` 列出编号，`modified` 包含各字段变更前后的值。若删除规则拦截，`status` 为 `blocked`，`blocking_rule` 为 `forbid-delete`，报告仍完整输出。无效输入的诊断写到标准错误，退出码为 `2`。
 
 ## 从公开仓库复现验收
+
+以下命令固定检出参赛版 `v0.5.2`（31 项测试）。在主分支或 Mooncakes `0.5.3` 中直接从 `moon update` 开始，可运行 33 项测试。
 
 安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
 

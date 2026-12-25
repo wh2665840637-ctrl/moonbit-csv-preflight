@@ -13,6 +13,8 @@
 
 [MoonRow 0.1.0](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 比较基线和补丁，两次都识别出相同的两处修改。[本工具](../cmd/main/patch.mbt) 再检查当前表，决定整批能否安全导入。[初审提交 `3bb1844` 与参赛版 `v0.5.2` 的完整差异](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/compare/3bb18443b5cd89996d27e6c9d0ce02ddcfc8b3ae...v0.5.2) 中可查看新增的三方合并和审计实现。
 
+[Mooncakes 0.5.3](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.3) 同样可运行下方两条审计命令。它包含两项额外的命令行测试，详见[更新记录](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/main/CHANGELOG.md)。
+
 ### 检出并构建参赛版
 
 安装 Git、[MoonBit](https://www.moonbitlang.cn/download/) 和 Node.js 24。以下命令在 Windows PowerShell 中验证过。首次运行请从没有同名子目录的位置开始。如果已有参赛版源码，在仓库根目录从 `moon update` 开始。
