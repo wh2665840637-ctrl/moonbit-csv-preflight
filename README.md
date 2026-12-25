@@ -2,9 +2,7 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-十二月黑客松验收版本为 [v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2)。[验收说明](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/v0.5.2/docs/acceptance.md) 提供检出命令、复现结果和源码位置。
-
-[更新记录](CHANGELOG.md) 列出了各版本的变化和主分支新增测试的运行方法。下文的验收命令和测试数量以固定版本 v0.5.2 为准。
+**[按验收说明运行名单示例](docs/acceptance.md)** · [参赛源码 v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2) · [更新记录与主分支测试](CHANGELOG.md)
 
 以[报名名单](examples/patch/roster-update.csv)为例，两个人从同一份旧名单出发修改组别。`--audit` 会先核对每个字段，再判断整批能否导入。
 
@@ -13,7 +11,16 @@
 | R001 | A | A | B | 当前值未变，可以改为 B |
 | R002 | B | D | C | 已有人改为 D，写入 C 会覆盖对方的修改 |
 
-这批数据会被整体拦截，R001 也不会写入。审核者可以根据报告中的行号，找到 R002 并确认应保留哪个组别。
+[MoonRow](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 对比基线和补丁，找出两处组别修改。[本工具的三方合并](cmd/main/patch.mbt) 再查当前名单，发现 R002 已被改为 D。只要有一处冲突，整批都会被拦截，R001 也不会写入。
+
+在仓库根目录构建后，运行这条只读命令。可以重复执行，无需准备输出文件。
+
+```powershell
+moon build --target js --debug
+node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv examples/patch/roster-current.csv examples/patch/roster-update.csv
+```
+
+预期为 `blocked`，可合并字段数 `compatible_cells` 为 1，整批预计写入数 `would_apply_cells` 为 0。退出码 `3` 表示检测到冲突。查看 `edits` 中的三份行号即可定位原始记录。
 
 ## 从 Mooncakes 试用
 
@@ -30,11 +37,12 @@ node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/produc
 
 ## 三方补丁导入
 
-准备三份 UTF-8 CSV。基线是提交者开始编辑前的完整导出，当前表是预检时重新导出的同结构数据，补丁只需包含编号列和要提交的字段。安装 [MoonBit 工具链](https://www.moonbitlang.cn/download/) 和 Node.js 24 后，在仓库根目录运行以下示例。
+准备三份 UTF-8 CSV。基线是提交者开始编辑前的完整导出，当前表是预检时重新导出的同结构数据，补丁只需包含编号列和要提交的字段。安装 [MoonBit 工具链](https://www.moonbitlang.cn/download/) 和 Node.js 24 后，在仓库根目录运行以下示例。先只读预检，确认状态为 `ready` 后再保存。**如果已有 `merged-products.csv`，请给最后一条命令换个新文件名。** 重用原路径会返回 `2` 并保留原文件。
 
 ```powershell
 moon update
 moon build --target js --debug
+node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/products-base.csv --key sku examples/patch/products-current.csv examples/patch/products-update.csv
 node _build/js/debug/build/cmd/main/main.js --base examples/patch/products-base.csv --key sku --output merged-products.csv examples/patch/products-current.csv examples/patch/products-update.csv
 ```
 
