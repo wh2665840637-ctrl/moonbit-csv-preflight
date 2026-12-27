@@ -178,17 +178,12 @@ fn plan_patch(
     }
   }
 
-  let merged = StringBuilder()
-  write_csv_row(merged, current.table.headers)
-  for position, row in current.table.rows {
-    write_csv_row(merged, staged.get(position).unwrap_or(row.cells))
-  }
   {
     compatible_cells,
     already_applied_cells,
     conflicts,
     audit_entries,
-    csv: Some(merged.to_string()),
+    csv: Some(render_merged(current, staged)),
   }
 }
 
@@ -243,3 +238,16 @@ fn report_patch(
 ///|
 extern "js" fn write_stdout(output : String) -> Unit =
   #| (output) => { process.stdout.write(output); }
+
+///|
+fn render_merged(
+  current : KeyedCsv,
+  staged : Map[Int32, Array[String]],
+) -> String {
+  let merged = StringBuilder()
+  write_csv_row(merged, current.table.headers)
+  for position, row in current.table.rows {
+    write_csv_row(merged, staged.get(position).unwrap_or(row.cells))
+  }
+  merged.to_string()
+}

@@ -1,10 +1,53 @@
 # CSV 导入变更预检工具
 
-用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
+用 MoonBit 写的本地 CSV 导入工具，支持同时预检两份补丁。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
 十二月验收使用 **MoonBit `moonc v1.0.0-rc3+59b6157b9`** 和 Node.js 24。运行 `moon version --all` 检查 `moonc` 行。核心合并算法与 [原参赛快照 v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2) 相同。
 
-**[验收说明与复现命令](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/main/docs/acceptance.md)** · [参赛源码 v0.5.4](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.4) · [初审到参赛版的代码差异](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/compare/3bb18443b5cd89996d27e6c9d0ce02ddcfc8b3ae...v0.5.4)
+**[验收说明与复现命令](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/main/docs/acceptance.md)** · [参赛源码 v0.6.0](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.6.0) · [初审到参赛版的代码差异](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/compare/3bb18443b5cd89996d27e6c9d0ce02ddcfc8b3ae...v0.6.0)
+
+## 两名编辑各交一份补丁，能一起导入吗？
+
+报名处收到了两份从同一份名单导出的修改。甲想把 R001 调到 B 组，把 R002 调到 C 组。乙还要更新 R002 的备注。即使两份补丁各自都能通过预检，一起导入时仍可能互相覆盖。
+
+| 乙对 R002 的提议 | 两份补丁单独检查 | 联合审计 | 整批预计写入 |
+| --- | --- | --- | --- |
+| [C 组，备注 Reviewed](examples/patch/roster-agree.csv) | 均通过 | `ready`，同值去重 | 3 个字段，退出码 `0` |
+| [D 组，备注 Reviewed](examples/patch/roster-disagree.csv) | 均通过 | `blocked`，`patch_disagreement` | 0 个字段，退出码 `3` |
+
+在源码根目录使用 MoonBit 1.0.0-rc3 和 Node.js 24 运行。这里用基线兼作当前名单，让两次实验只改变乙的一个字段。两条审计命令均不写文件。
+
+```powershell
+moon update
+moon build --target js --debug
+node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv --co-patch examples/patch/roster-agree.csv examples/patch/roster-base.csv examples/patch/roster-update.csv
+node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster-base.csv --co-patch examples/patch/roster-disagree.csv examples/patch/roster-base.csv examples/patch/roster-update.csv
+```
+
+查看第二份报告中 `decision` 为 `patch_disagreement` 的记录。它指出甲的第 3 行和乙的第 2 行都改了 `R002.group`。甲提议 C，乙提议 D。即使当前表已经等于一方的提议，另一方的不同意见也会阻止整批写入。两份补丁交换位置后，来源行号跟着交换，合并结果一致。
+
+### 保存双方确认的结果
+
+在上面的示例中，确认双方选择 C 后，使用下面的命令保存新文件。重复运行时请换一个新路径。若存在冲突，退出码为 `3`，不生成目标文件。
+
+```powershell
+node _build/js/debug/build/cmd/main/main.js --base examples/patch/roster-base.csv --co-patch examples/patch/roster-agree.csv --output approved-roster.csv examples/patch/roster-base.csv examples/patch/roster-update.csv
+```
+
+```csv
+"id","group","note"
+"R001","B","Confirmed"
+"R002","C","Reviewed"
+```
+
+### 实现边界与依赖分工
+
+- [MoonRow](https://mooncakes.io/docs/JingLan0v0/moonrow@0.1.0) 分别对比每份补丁与其基线投影，找出实际修改。两份输入各自通过此步骤时，仍可能对同一字段提出不同值。
+- [三方合并](cmd/main/patch.mbt) 分别核对当前表。[双补丁预检](cmd/main/co_patch.mbt) 按编号和列名归集两份意见，再一次性决定能否写入。同值只计一次，未改的字段不参与竞争。任意冲突都会使 `would_apply_cells` 归零。两份输入都基于同一份当前表判断，避免先后顺序左右结果。
+- `--co-patch` 只接受一份额外补丁，必须与 `--base` 一起使用。两份补丁都要包含同一键列，允许编辑不同列。只更新已有记录。沿用下文的单补丁大小限制，处理过程常驻内存。审计到写入之间如有变化，请重新导出当前表再检查。
+- `--audit` 中 `first` 是位置参数中的补丁，`second` 来自 `--co-patch`。未提出修改的一方省略对应字段，显式清空保留空字符串。各自与当前表的冲突分别见 `first_conflicts` 和 `second_conflicts`，两人分歧见 `cells`。报告会包含实际值，请只公开虚构样例。
+- 保存时加 `--json`，成功沿用单补丁报告，拦截时返回 `audit`、`applied_cells: 0` 和 `csv: null`。无效输入返回 `2`。独立测试见 [81 种字段组合](cmd/main/patch_wbtest.mbt) 和 [命令行回归测试](tests/cli.test.cjs)。
+
 
 ## 同一份补丁，为什么一次放行、一次拦截？
 
@@ -29,11 +72,11 @@ node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster
 
 ## 从 Mooncakes 试用
 
-[Mooncakes 模块](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.4) 提供命令行工具源码、测试和示例。使用支持 `moon fetch` 的 MoonBit 工具链和 Node.js 24，在空目录中运行以下命令。工具使用 JavaScript 后端，直接运行包内的命令行入口即可。
+[Mooncakes 模块](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.6.0) 提供命令行工具源码、测试和示例。使用支持 `moon fetch` 的 MoonBit 工具链和 Node.js 24，在空目录中运行以下命令。工具使用 JavaScript 后端，直接运行包内的命令行入口即可。
 
 ```powershell
-moon fetch wh2665840637-ctrl/moonbit-csv-preflight@0.5.4
-cd .repos/wh2665840637-ctrl/moonbit-csv-preflight/0.5.4
+moon fetch wh2665840637-ctrl/moonbit-csv-preflight@0.6.0
+cd .repos/wh2665840637-ctrl/moonbit-csv-preflight/0.6.0
 moon build --target js --debug
 node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/products-base.csv --key sku examples/patch/products-current.csv examples/patch/products-update.csv
 ```
@@ -172,12 +215,12 @@ moon run cmd/main -- --json --key sku examples/products-before.csv examples/prod
 
 ## 从公开仓库复现验收
 
-以下命令检出十二月验收版 `v0.5.4`。使用 Mooncakes 0.5.4 源码时，从 `moon update` 开始运行。
+以下命令检出十二月验收版 `v0.6.0`。使用 Mooncakes 0.6.0 源码时，从 `moon update` 开始运行。
 
 安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
 
 ```powershell
-git clone --branch v0.5.4 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.6.0 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
 moon update
 moon check --target js --deny-warn
@@ -186,7 +229,7 @@ moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-7 项 MoonBit 单元测试直接验证快照比较与三方合并。26 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、空白列名、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和同一行内不同字段的合并判断。
+8 项 MoonBit 单元测试直接验证快照比较与三方合并。33 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、空白列名、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和同一行内不同字段的合并判断。
 
 ## 实现说明
 

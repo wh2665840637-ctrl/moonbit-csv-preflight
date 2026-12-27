@@ -3,7 +3,7 @@ fn command() -> @argparse.Command {
   @argparse.Command(
     "moonbit-csv-preflight",
     about="Compare CSV snapshots or merge a partial update against its baseline.",
-    version="0.5.4",
+    version="0.6.0",
     arg_required_else_help=true,
     flags=[
       @argparse.FlagArg(
@@ -25,6 +25,10 @@ fn command() -> @argparse.Command {
       @argparse.OptionArg(
         "base",
         about="Original CSV before editing. With this option, the two positional files are the current CSV and the patch CSV.",
+      ),
+      @argparse.OptionArg(
+        "co-patch",
+        about="Second partial patch against the same baseline. Reject competing edits atomically (requires --base).",
       ),
       @argparse.OptionArg(
         "output",
@@ -79,6 +83,14 @@ fn main {
         if audit && output is Some(_) {
           raise InputError("--audit cannot be used with --output")
         }
+        let extra = match matches.values.get("co-patch") {
+          Some([path]) => Some(path)
+          None => None
+          _ => raise InputError("provide exactly one --co-patch path")
+        }
+        if extra is Some(_) && base is None {
+          raise InputError("--co-patch requires --base")
+        }
         let before = index_by_key(read_csv(before_path), before_path, key)
         let after = index_by_key(read_csv(after_path), after_path, key)
         if base is Some(base_path) {
@@ -88,6 +100,11 @@ fn main {
             )
           }
           let base = index_by_key(read_csv(base_path), base_path, key)
+          if extra is Some(other_path) {
+            let other = index_by_key(read_csv(other_path), other_path, key)
+            let joint = joint_plan(key, base, before, after, other)
+            return report_joint(before, joint, audit, json, output)
+          }
           let plan = plan_patch(key, base, before, after, audit~)
           if audit {
             report_patch_audit(plan)

@@ -487,3 +487,130 @@ test('audit requires a baseline and rejects file writes before touching the dest
     rmdirSync(directory);
   }
 });
+
+function withTwoPatches(base, current, first, second, check) {
+  const dir = mkdtempSync(join(tmpdir(), 'preflight-joint-'));
+  try {
+    const paths = [base, current, first, second].map((csv, i) => {
+      const path = join(dir, i + '.csv');
+      writeFileSync(path, csv);
+      return path;
+    });
+    const [baseline, live, a, b] = paths;
+    const merge = (swap, ...opts) => run('--base', baseline, '--co-patch',
+      swap ? a : b, ...opts, live, swap ? b : a);
+    check(merge, join(dir, 'new.csv'));
+    paths.forEach((path, i) => assert.equal(readFileSync(path, 'utf8'), [base, current, first, second][i]));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('joint import deduplicates identical edits, preserves live order and is symmetric', () => {
+  withTwoPatches('id,x,y,z\n01,a,b,c\n', 'z,y,id,x\nlive,b,01,a\n',
+    'id,x\n01,p\n', 'y,x,id\n"",p,01\n', (merge, out) => {
+      const csv = '"z","y","id","x"\n"live","","01","p"\n';
+      for (const swap of [true, false]) {
+        const r = merge(swap, '--json');
+        assert.equal(r.status, 0, r.error);
+        assert.deepEqual(JSON.parse(r.output), { csv, conflicts: [], applied_cells: 2, already_applied_cells: 0 });
+      }
+      assert.equal(merge(false, '--output', out).status, 0);
+      assert.equal(merge(true, '--output', out).status, 2);
+      assert.equal(readFileSync(out, 'utf8'), csv);
+    });
+});
+
+test('joint disagreement blocks both orders even when one proposal is already live', () => {
+  withTwoPatches('id,x,y\n1,a,b\n', 'id,x,y\n1,p,b\n',
+    'id,x\n1,p\n', 'id,x,y\n1,q,z\n', (merge, out) => {
+      for (const swap of [true, false]) {
+        const r = merge(swap, '--json', '--output', out);
+        assert.equal(r.status, 3);
+        const report = JSON.parse(r.output);
+        assert.equal(report.csv, null);
+        assert.equal(report.applied_cells, 0);
+        assert.equal(report.audit.would_apply_cells, 0);
+        const x = report.audit.cells.find(c => c.column === 'x');
+        assert.equal(x.decision, 'patch_disagreement');
+        assert.deepEqual([x.first,x.second], swap ? ['q','p'] : ['p','q']);
+        assert.equal(x.first_line, 2);
+        assert.equal(x.second_line, 2);
+        assert.equal(readdirSync(resolve(out, '..')).length, 4);
+      }
+    });
+});
+
+test('joint audit localizes multiline fields and distinguishes absent rows by source', () => {
+  withTwoPatches('id,x\n1,a\n2,b\n', 'id,x\n1,a\n',
+    'id,x\n1,"a\nb"\n2,c\n', 'id,x\n3,z\n', (merge) => {
+      const r = merge(false, '--audit');
+      assert.equal(r.status, 3);
+      const a = JSON.parse(r.output);
+      assert.equal(a.cells[0].first, 'a\nb');
+      assert.equal(a.first_conflicts[0].patch_line, 4);
+      assert.equal(a.first_conflicts[0].code, 'key_missing_from_current');
+      assert.equal(a.second_conflicts[0].code, 'key_not_in_base');
+      assert.equal(a.would_apply_cells, 0);
+      assert.equal(Object.hasOwn(a, 'csv'), false);
+    });
+});
+
+test('joint patches ignore unchanged fields and count a repeated live edit once', () => {
+  withTwoPatches('id,x,y\n1,a,b\n', 'id,x,y\n1,p,b\n',
+    'id,x,y\n1,p,b\n', 'id,x,y\n1,p,q\n', (merge) => {
+      const r = merge(false, '--audit');
+      assert.equal(r.status, 0);
+      const a = JSON.parse(r.output);
+      assert.equal(a.already_applied_cells, 1);
+      assert.equal(a.would_apply_cells, 1);
+      assert.equal(a.cells.length, 2);
+      assert.equal(a.cells.find(c => c.column === 'y').second, 'q');
+    });
+});
+
+test('joint CLI rejects a missing baseline, duplicate switches and invalid second schema', () => {
+  assert.equal(run('--co-patch','other.csv','live.csv','patch.csv').status, 2);
+  assert.equal(run('--base','a','--co-patch','b','--co-patch','c','d','e').status, 2);
+  withTwoPatches('id,x\n1,a\n','id,x\n1,a\n','id,x\n1,p\n','id,bad\n1,x\n',(merge) => {
+    const r = merge(false, '--json');
+    assert.equal(r.status, 2);
+    assert.match(r.error, /unknown column/);
+    assert.equal(r.output,'');
+  });
+});
+
+test('joint roster examples distinguish agreement from conflict without touching exports', () => {
+  for (const [variant, status, exit, cells] of [['agree','ready',0,3],['disagree','blocked',3,0]]) {
+    const args = ['--base', 'examples/patch/roster-base.csv', '--co-patch',
+      'examples/patch/roster-' + variant + '.csv', 'examples/patch/roster-base.csv', 'examples/patch/roster-update.csv'];
+    const r = run('--audit', ...args);
+    assert.equal(r.status, exit, r.error);
+    const report = JSON.parse(r.output);
+    assert.equal(report.status, status);
+    assert.equal(report.would_apply_cells, cells);
+    const group = report.cells.find(c => c.key === 'R002' && c.column === 'group');
+    assert.deepEqual([group.first_line, group.second_line], [3,2]);
+    const merged = run(...args);
+    assert.equal(merged.status, exit);
+    if (exit === 3) {
+      assert.equal(merged.output, '');
+      assert.match(merged.error, /patch_disagreement/);
+    } else {
+      assert.equal(merged.output, '"id","group","note"\n"R001","B","Confirmed"\n"R002","C","Reviewed"\n');
+    }
+  }
+});
+
+test('joint patches respect custom keys and never overwrite a third live value', () => {
+  withTwoPatches('sku,x\n001,a\n','sku,x\n001,d\n','sku,x\n001,b\n','sku,x\n001,b\n',(merge) => {
+    const r = merge(false,'--audit','--key','sku');
+    assert.equal(r.status, 3);
+    const a = JSON.parse(r.output);
+    assert.equal(a.cells[0].decision, 'conflict');
+    assert.equal(a.cells[0].key, '001');
+    assert.equal(a.first_conflicts[0].code, 'concurrent_edit');
+    assert.equal(a.second_conflicts[0].code, 'concurrent_edit');
+    assert.equal(a.would_apply_cells, 0);
+  });
+});

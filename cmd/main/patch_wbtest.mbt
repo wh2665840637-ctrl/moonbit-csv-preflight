@@ -61,3 +61,66 @@ test "audit separates already applied edits from missing and unknown keys" {
   assert_eq(plan.conflicts[0].code, "key_missing_from_current")
   assert_eq(plan.conflicts[1].code, "key_not_in_base")
 }
+
+///|
+test "joint import matches a set of independent proposals for all 81 single-field inputs" {
+  fn sheet(v : String) -> KeyedCsv raise InputError {
+    index_by_key(test_input("id,x\n1,\{v}\n"), "input", "id")
+  }
+  let values = ["a", "b", "c"]
+  let mut cases = 0
+  for base in values {
+    for live in values {
+      for a in values {
+        for b in values {
+          let proposals : Set[String] = Set([])
+          for v in [a, b] {
+            if v != base {
+              proposals.insert(v)
+            }
+          }
+          let result = joint_plan(
+            "id",
+            sheet(base),
+            sheet(live),
+            sheet(a),
+            sheet(b),
+          )
+          let blocked = proposals.length() > 1 ||
+            (
+              proposals.length() == 1 &&
+              live != base &&
+              !proposals.contains(live)
+            )
+          assert_eq(result.status, if blocked { "blocked" } else { "ready" })
+          assert_eq(
+            result.cells.length(),
+            if proposals.is_empty() {
+              0
+            } else {
+              1
+            },
+          )
+          assert_eq(
+            result.would_apply_cells,
+            if !blocked && proposals.length() == 1 && live == base {
+              1
+            } else {
+              0
+            },
+          )
+          assert_eq(
+            result.already_applied_cells,
+            if proposals.length() == 1 && proposals.contains(live) {
+              1
+            } else {
+              0
+            },
+          )
+          cases += 1
+        }
+      }
+    }
+  }
+  assert_eq(cases, 81)
+}
