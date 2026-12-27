@@ -2,7 +2,9 @@
 
 用 MoonBit 写的本地 CSV 导入工具。多人从旧快照导出 CSV、只编辑其中几列时，用三方合并检查是否会覆盖别人已经做过的修改。通过检查后，输出一份可导入的新 CSV。
 
-**[验收说明与复现命令](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/main/docs/acceptance.md)** · [参赛源码 v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2) · [初审到参赛版的代码差异](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/compare/3bb18443b5cd89996d27e6c9d0ce02ddcfc8b3ae...v0.5.2)
+十二月验收使用 **MoonBit `moonc v1.0.0-rc3+59b6157b9`** 和 Node.js 24。运行 `moon version --all` 检查 `moonc` 行。核心合并算法与 [原参赛快照 v0.5.2](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.2) 相同。
+
+**[验收说明与复现命令](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/blob/main/docs/acceptance.md)** · [参赛源码 v0.5.4](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/tree/v0.5.4) · [初审到参赛版的代码差异](https://github.com/wh2665840637-ctrl/moonbit-csv-preflight/compare/3bb18443b5cd89996d27e6c9d0ce02ddcfc8b3ae...v0.5.4)
 
 ## 同一份补丁，为什么一次放行、一次拦截？
 
@@ -15,7 +17,7 @@
 
 第二次审计的 `conflicts[0]` 指向补丁第 3 行的 `R002.group`。写入 C 会覆盖同事刚改的 D，因此整批暂停，R001 也不会写入。退出码 `3` 表示检测到冲突。
 
-安装 MoonBit 和 Node.js 24 后，在源码根目录运行。以下两条只读命令只换了当前表，均可重复执行。`v0.5.2` 和 `v0.5.3` 的合并逻辑相同。
+安装 MoonBit 1.0.0-rc3 和 Node.js 24 后，在源码根目录运行。以下两条只读命令只换了当前表，均可重复执行。
 
 ```powershell
 moon build --target js --debug
@@ -27,11 +29,11 @@ node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/roster
 
 ## 从 Mooncakes 试用
 
-[Mooncakes 模块](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.3) 提供命令行工具源码、测试和示例。使用支持 `moon fetch` 的 MoonBit 工具链和 Node.js 24，在空目录中运行以下命令。工具使用 JavaScript 后端，直接运行包内的命令行入口即可。
+[Mooncakes 模块](https://mooncakes.io/docs/wh2665840637-ctrl/moonbit-csv-preflight@0.5.4) 提供命令行工具源码、测试和示例。使用支持 `moon fetch` 的 MoonBit 工具链和 Node.js 24，在空目录中运行以下命令。工具使用 JavaScript 后端，直接运行包内的命令行入口即可。
 
 ```powershell
-moon fetch wh2665840637-ctrl/moonbit-csv-preflight@0.5.3
-cd .repos/wh2665840637-ctrl/moonbit-csv-preflight/0.5.3
+moon fetch wh2665840637-ctrl/moonbit-csv-preflight@0.5.4
+cd .repos/wh2665840637-ctrl/moonbit-csv-preflight/0.5.4
 moon build --target js --debug
 node _build/js/debug/build/cmd/main/main.js --audit --base examples/patch/products-base.csv --key sku examples/patch/products-current.csv examples/patch/products-update.csv
 ```
@@ -170,12 +172,12 @@ moon run cmd/main -- --json --key sku examples/products-before.csv examples/prod
 
 ## 从公开仓库复现验收
 
-以下命令固定检出参赛版 `v0.5.2`（31 项测试）。在主分支或 Mooncakes `0.5.3` 中直接从 `moon update` 开始，可运行 33 项测试。
+以下命令检出十二月验收版 `v0.5.4`。使用 Mooncakes 0.5.4 源码时，从 `moon update` 开始运行。
 
 安装 MoonBit、Node.js 和 Git 后，从一个没有同名目录的位置运行以下命令。`moon test` 检验 MoonBit 比较逻辑，`node --test` 检验构建后的命令行。
 
 ```powershell
-git clone --branch v0.5.2 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
+git clone --branch v0.5.4 https://github.com/wh2665840637-ctrl/moonbit-csv-preflight.git
 cd moonbit-csv-preflight
 moon update
 moon check --target js --deny-warn
@@ -184,7 +186,7 @@ moon build --target js --debug
 node --test tests/cli.test.cjs
 ```
 
-7 项 MoonBit 单元测试直接验证快照比较与三方合并。24 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、空白列名、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和同一行内不同字段的合并判断。
+7 项 MoonBit 单元测试直接验证快照比较与三方合并。26 项命令行测试运行构建后的脚本，覆盖三组补丁示例、重复应用、空白列名、数字前导零、多行引号、非法编码、大量删除时的完整报告、UTF-8 保存和同一行内不同字段的合并判断。
 
 ## 实现说明
 
